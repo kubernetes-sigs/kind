@@ -18,6 +18,7 @@ package kubeadm
 
 import (
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -63,4 +64,45 @@ func TestConfigVersion(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestConfigDoesNotModifyFeatureGates(t *testing.T) {
+	gates := map[string]bool{"Foo": true}
+	data := ConfigData{
+		KubernetesVersion: "v1.30.0",
+		RootlessProvider:  true,
+		FeatureGates:      gates,
+	}
+	cfg, err := Config(data)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !strings.Contains(cfg, "KubeletInUserNamespace=true") {
+		t.Errorf("expected rootless config to enable KubeletInUserNamespace, got:\n%s", cfg)
+	}
+	if len(gates) != 1 || !gates["Foo"] {
+		t.Errorf("Config modified the caller's feature gates: %v", gates)
+	}
+}
+
+// the config action renders the kubeadm config for every node concurrently
+// from the same cluster feature gates, run with -race to catch shared writes
+func TestConfigSharedFeatureGatesConcurrent(t *testing.T) {
+	gates := map[string]bool{"Foo": true, "Bar": false}
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			data := ConfigData{
+				KubernetesVersion: "v1.30.0",
+				RootlessProvider:  true,
+				FeatureGates:      gates,
+			}
+			if _, err := Config(data); err != nil {
+				t.Errorf("unexpected error: %v", err)
+			}
+		}()
+	}
+	wg.Wait()
 }
