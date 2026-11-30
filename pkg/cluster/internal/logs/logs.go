@@ -23,6 +23,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strings"
 
 	"al.essio.dev/pkg/shellescape"
 
@@ -57,6 +58,20 @@ func DumpDir(logger log.Logger, node nodes.Node, nodeDir, hostDir string) (err e
 
 // untar reads the tar file from r and writes it into dir.
 func untar(logger log.Logger, r io.Reader, dir string) (err error) {
+	// Compute absolute extraction path once, outside the loop,
+	// since dir is not loop-dependent.
+	dirAbs, err := filepath.Abs(dir)
+	if err != nil {
+		return errors.Wrapf(err, "could not get absolute path for extraction dir: %v", err)
+	}
+
+	// Ensure dirAbs ends with a separator to prevent prefix matching issues
+	// (e.g. "/foo/bar" falsely matching "/foo/barbaz").
+	dirAbsWithSep := dirAbs
+	if !strings.HasSuffix(dirAbs, string(os.PathSeparator)) {
+		dirAbsWithSep = dirAbs + string(os.PathSeparator)
+	}
+
 	tr := tar.NewReader(r)
 	for {
 		f, err := tr.Next()
@@ -74,7 +89,20 @@ func untar(logger log.Logger, r io.Reader, dir string) (err error) {
 		}
 
 		rel := filepath.FromSlash(f.Name)
-		abs := filepath.Join(dir, rel)
+		abs := filepath.Join(dirAbs, rel)
+
+		// Compute the cleaned absolute path of the target file and verify
+		// it is within dirAbs to prevent path traversal attacks.
+		absClean, err := filepath.Abs(abs)
+		if err != nil {
+			return errors.Wrapf(err, "could not get absolute path for extraction file: %v", err)
+		}
+
+		// absClean must be within dirAbsWithSep (or equal to dirAbs itself for the root).
+		if absClean != dirAbs && !strings.HasPrefix(absClean, dirAbsWithSep) {
+			logger.Warnf("tar entry %q contains path traversal, skipping", f.Name)
+			continue
+		}
 
 		switch f.Typeflag {
 		case tar.TypeReg:
