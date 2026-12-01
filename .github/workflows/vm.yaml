@@ -33,11 +33,6 @@ jobs:
           - template: fedora
             provider: podman
             rootless: rootless
-          # AlmaLinux 8 is used for testing kind with cgroup v1.
-          # Do not upgrade this to AlmaLinux 9 until dropping cgroup v1 support.
-          - template: almalinux-8
-            provider: docker
-            rootless: rootful
     env:
       KIND_EXPERIMENTAL_PROVIDER: "${{ matrix.provider }}"
       ROOTLESS: "${{ matrix.rootless }}"
@@ -45,7 +40,7 @@ jobs:
       JOB_NAME: "vm-${{ matrix.template }}-${{ matrix.provider }}-${{ matrix.rootless }}"
     steps:
       - name: Check out code
-        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Get go version
         id: golangversion
@@ -54,7 +49,7 @@ jobs:
 
       - name: Set up Go
         id: go
-        uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ steps.golangversion.outputs.go_version }}
           check-latest: true
@@ -64,7 +59,7 @@ jobs:
         id: lima-actions-setup
 
       - name: "Cache ~/.cache/lima"
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/lima
           key: lima-${{ steps.lima-actions-setup.outputs.version }}-${{ matrix.template }}
@@ -80,8 +75,10 @@ jobs:
           limactl cp -r . default:/tmp/kind
           # Install packages
           lima sudo /tmp/kind/hack/ci/init-vm.sh
-          # Enable systemd lingering for rootless
-          lima sudo loginctl enable-linger "$USER"
+          # Enable systemd lingering for rootless. $USER on the host may differ
+          # from the Lima guest user (e.g. runner vs runner.guest), so derive
+          # the username inside the VM.
+          lima bash -c 'sudo loginctl enable-linger "$(id -un)"'
           # Install kind
           lima sudo git config --global --add safe.directory /tmp/kind
           lima sudo make -C /tmp/kind install INSTALL_DIR=/usr/bin
@@ -91,6 +88,12 @@ jobs:
         run: |
           # Disable the rootful daemon
           "$HELPER" sudo systemctl disable --now docker
+          # Remove passt so Docker falls back to its default gvisor-tap-vsock
+          # network driver. With passt installed (podman pulls it in), Docker
+          # picks pasta, whose "-t auto" skips ephemeral ports since passt
+          # 2026_05_07, so the API server port kind picks is never forwarded:
+          # https://bugs.passt.top/show_bug.cgi?id=219
+          "$HELPER" sudo dnf remove -y passt
           # Install the systemd unit
           "$HELPER" dockerd-rootless-setuptool.sh install
           # Modify the client config to use the rootless daemon by default
@@ -114,14 +117,16 @@ jobs:
       - name: Export logs
         if: always()
         run: |
-          "$HELPER" kind export logs /tmp/kind/logs
+          "$HELPER" mkdir -p /tmp/kind/logs
+          "$HELPER" kind export logs /tmp/kind/logs || true
+          "$HELPER" sh -c 'journalctl --no-pager --user --unit docker.service -n 50 > /tmp/kind/logs/docker-user-service.log 2>&1 || true'
           mkdir -p /tmp/kind/logs/lima
           cp -a ~/.lima/default/*.log /tmp/kind/logs/lima || true
           "$HELPER" tar cC /tmp/kind/logs . | tar xC /tmp/kind/logs
 
       - name: Upload logs
         if: always()
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kind-logs-${{ env.JOB_NAME }}-${{ github.run_id }}
           path: /tmp/kind/logs

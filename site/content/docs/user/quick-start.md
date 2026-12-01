@@ -59,8 +59,12 @@ mv ./kind /some-dir-in-your-PATH/kind
 On Windows in [PowerShell](https://en.wikipedia.org/wiki/PowerShell):
 
 {{< codeFromInline lang="powershell" >}}
+# For AMD64 / x86_64
 curl.exe -Lo kind-windows-amd64.exe https://kind.sigs.k8s.io/dl/{{< stableVersion >}}/kind-windows-amd64
 Move-Item .\kind-windows-amd64.exe c:\some-dir-in-your-PATH\kind.exe
+# For ARM64
+curl.exe -Lo kind-windows-arm64.exe https://kind.sigs.k8s.io/dl/{{< stableVersion >}}/kind-windows-arm64
+Move-Item .\kind-windows-arm64.exe c:\some-dir-in-your-PATH\kind.exe
 {{< /codeFromInline >}}
 
 ### Installing From Source
@@ -84,7 +88,7 @@ use it as `kind` from the command line.
 
 #### Installing with `go install`
 
-When installing with [Go](https://golang.org/) please use the latest stable Go release. At least go1.16 or greater is required.
+When installing with [Go](https://golang.org/) please use the latest stable Go release.
 
 To install use: `go install sigs.k8s.io/kind@{{< stableVersion >}}`.
 
@@ -130,6 +134,22 @@ On Windows via Winget (https://github.com/microsoft/winget-pkgs/tree/master/mani
 {{< codeFromInline lang="powershell" >}}
 winget install Kubernetes.kind
 {{< /codeFromInline >}}
+
+On Arch Linux via pacman (https://archlinux.org/packages/extra/x86_64/kind/)
+{{< codeFromInline lang="bash" >}}
+sudo pacman -Syu kind
+{{< /codeFromInline >}}
+
+## Discovering Additional Command Options
+
+kind provides built-in help for all commands and subcommands.  
+You can explore available flags and usage details by running:
+
+kind help
+kind <command> --help
+kind <command> <subcommand> --help
+
+This applies to commands such as `kind load image-archive`
 
 ## Creating a Cluster
 
@@ -241,6 +261,7 @@ Additionally, image archives can be loaded with:
 `kind load image-archive /my-image-archive.tar`
 
 This allows a workflow like:
+
 ```
 docker build -t my-custom-image:unique-tag ./my-image-dir
 kind load docker-image my-custom-image:unique-tag
@@ -322,6 +343,11 @@ kind build node-image --type source $HOME/go/src/k8s.io/kubernetes/
 
 If you are building Kubernetes (for example - `kind build node-image`) on MacOS or Windows then you need a minimum of 6GB of RAM
 dedicated to the virtual machine (VM) running the Docker engine. 8GB is recommended.
+
+> **Note**: Resource requirements vary depending on usage.
+> The values listed here are minimums for basic clusters.
+> Workloads such as building node images, multi-node clusters,
+> or running additional components may require more CPU and memory.
 
 To change the resource limits for the Docker on Mac, you'll need to open the
 **Preferences** menu.

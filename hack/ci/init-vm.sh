@@ -1,4 +1,18 @@
 #!/bin/bash
+# Copyright The Kubernetes Authors.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 set -eux -o pipefail
 # Ensure network-related modules to be loaded
 modprobe tap ip_tables iptable_nat ip6_tables ip6table_nat
@@ -39,6 +53,10 @@ fi
 GOARCH="$(uname -m | sed -e 's/aarch64/arm64/' -e 's/x86_64/amd64/')"
 curl -L -o /usr/bin/kubectl "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/${GOARCH}/kubectl"
 chmod +x /usr/bin/kubectl
+
+# Disable SELinux enforcement in CI -- we're not testing SELinux policy and
+# enforcing mode causes permission denied errors with rootlesskit's detach-netns.
+setenforce 0 || true
 
 # Configuration for rootless: https://kind.sigs.k8s.io/docs/user/rootless/
 mkdir -p "/etc/systemd/system/user@.service.d"

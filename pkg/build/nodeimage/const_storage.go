@@ -26,8 +26,8 @@ NOTE: we have customized it in the following ways:
 - tolerate control plane scheduling taints
 */
 
-const storageProvisionerImage = "docker.io/kindest/local-path-provisioner:v20250214-acbabc1a"
-const storageHelperImage = "docker.io/kindest/local-path-helper:v20241212-8ac705d0"
+const storageProvisionerImage = "docker.io/kindest/local-path-provisioner:v20260820-69b56db7"
+const storageHelperImage = "docker.io/kindest/local-path-helper:v20260131-7181c60a"
 
 // image we need to preload
 var defaultStorageImages = []string{storageProvisionerImage, storageHelperImage}
@@ -204,9 +204,10 @@ data:
     spec:
       priorityClassName: system-node-critical
       tolerations:
-        - key: node.kubernetes.io/disk-pressure
-          operator: Exists
+        - operator: Exists
           effect: NoSchedule
+        - operator: Exists
+          effect: NoExecute
       containers:
       - name: helper-pod
         image: ` + storageHelperImage + `
