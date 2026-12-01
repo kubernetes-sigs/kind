@@ -656,10 +656,14 @@ func Config(data ConfigData) (config string, err error) {
 		return "", err
 	}
 
-	// ensure featureGates is non-nil, as we may add entries
-	if data.FeatureGates == nil {
-		data.FeatureGates = make(map[string]bool)
+	// copy featureGates, as we may add entries and the map is shared with
+	// the cluster config, which is used to render every node's config
+	// concurrently
+	featureGates := make(map[string]bool, len(data.FeatureGates)+1)
+	for k, v := range data.FeatureGates {
+		featureGates[k] = v
 	}
+	data.FeatureGates = featureGates
 
 	if data.RootlessProvider {
 		if ver.LessThan(version.MustParseSemantic("v1.22.0")) {
