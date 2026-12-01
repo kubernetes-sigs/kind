@@ -25,8 +25,8 @@ import (
 func TestNameFromEnv(t *testing.T) {
 	t.Setenv(ClusterNameEnv, "env-cluster")
 
-	if got := NameFromEnv(); got != "env-cluster" {
-		t.Fatalf("NameFromEnv() = %q, want %q", got, "env-cluster")
+	if got := nameFromEnv(); got != "env-cluster" {
+		t.Fatalf("nameFromEnv() = %q, want %q", got, "env-cluster")
 	}
 }
 

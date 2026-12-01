@@ -19,6 +19,7 @@ package cluster
 
 import (
 	"io"
+	"os"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -57,8 +58,8 @@ func NewCommand(logger log.Logger, streams cmd.IOStreams) *cobra.Command {
 		&flags.Name,
 		"name",
 		"n",
-		cli.NameFromEnv(),
-		"cluster name, overrides KIND_CLUSTER_NAME and config name; defaults to KIND_CLUSTER_NAME if set, then config name, then kind",
+		os.Getenv(cli.ClusterNameEnv),
+		"cluster name, overrides defaults of KIND_CLUSTER_NAME if set, then config name",
 	)
 	cmd.Flags().StringVar(
 		&flags.Config,

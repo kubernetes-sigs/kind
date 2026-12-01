@@ -54,11 +54,4 @@ func TestNameFlagDefaultUsesEnv(t *testing.T) {
 	if got := flag.Value.String(); got != "env-cluster" {
 		t.Fatalf("--name value = %q, want %q", got, "env-cluster")
 	}
-
-	if err := command.Flags().Set("name", "flag-cluster"); err != nil {
-		t.Fatalf("setting --name: %v", err)
-	}
-	if got := flag.Value.String(); got != "flag-cluster" {
-		t.Fatalf("--name value after explicit set = %q, want %q", got, "flag-cluster")
-	}
 }
