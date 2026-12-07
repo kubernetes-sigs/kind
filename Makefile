@@ -25,10 +25,16 @@
 # get the repo root and output path
 REPO_ROOT:=${CURDIR}
 OUT_DIR=$(REPO_ROOT)/bin
+# Only read Git metadata from this checkout. Source archives can be unpacked
+# inside another repository, whose metadata does not describe kind.
+ifeq ($(shell test -e .git && echo yes),yes)
 # record the source commit in the binary, overridable
 COMMIT?=$(shell git rev-parse HEAD 2>/dev/null)
 # count the commits since the last release
-COMMIT_COUNT?=$(shell git describe --tags | rev | cut -d- -f2 | rev)
+COMMIT_COUNT?=$(shell git describe --tags 2>/dev/null | rev | cut -d- -f2 | rev)
+else
+KIND_VCS_BUILD_FLAG:=-buildvcs=false
+endif
 ################################################################################
 # ========================= Setup Go With Gimme ================================
 # go version to use for build etc.
@@ -59,7 +65,7 @@ KIND_BINARY_NAME?=kind
 # - metadata: -X=... to bake in git commit
 KIND_VERSION_PKG:=sigs.k8s.io/kind/pkg/cmd/kind/version
 KIND_BUILD_LD_FLAGS:=-X=$(KIND_VERSION_PKG).gitCommit=$(COMMIT) -X=$(KIND_VERSION_PKG).gitCommitCount=$(COMMIT_COUNT)
-KIND_BUILD_FLAGS?=-trimpath -ldflags="-buildid= -s -w $(KIND_BUILD_LD_FLAGS)"
+KIND_BUILD_FLAGS?=-trimpath $(KIND_VCS_BUILD_FLAG) -ldflags="-buildid= -s -w $(KIND_BUILD_LD_FLAGS)"
 ################################################################################
 # ================================= Building ===================================
 # standard "make" target -> builds
