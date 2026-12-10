@@ -288,3 +288,43 @@ func TestParseSnapshotter(t *testing.T) {
 		t.Fatalf(`unexpected parsed snapshotter for v4: %q, expected "btrfs"`, snapshotter)
 	}
 }
+
+func TestHasSkipMissingFlag(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		help string
+		want bool
+	}{
+		{
+			name: "supported",
+			help: `OPTIONS:
+   --all-platforms                    Imports content for all platforms, false by default
+   --skip-missing                     Skip the manifests referenced by an index which are missing from the archive
+   --no-unpack                        Skip unpacking the images`,
+			want: true,
+		},
+		{
+			name: "unsupported",
+			help: `OPTIONS:
+   --all-platforms                    Imports content for all platforms, false by default
+   --skip-digest-for-named            Skip applying --digests option to images named in the importing tar
+   --no-unpack                        Skip unpacking the images`,
+			want: false,
+		},
+		{
+			name: "empty",
+			help: "",
+			want: false,
+		},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := hasSkipMissingFlag(tc.help); got != tc.want {
+				t.Errorf("hasSkipMissingFlag() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

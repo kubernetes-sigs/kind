@@ -83,11 +83,42 @@ func LoadImageArchive(n nodes.Node, image io.Reader) error {
 	if err != nil {
 		return err
 	}
-	cmd := n.Command("ctr", "--namespace=k8s.io", "images", "import", "--all-platforms", "--digests", "--snapshotter="+snapshotter, "-").SetStdin(image)
+	args := []string{"--namespace=k8s.io", "images", "import", "--all-platforms", "--digests", "--snapshotter=" + snapshotter}
+	// Archives saved by docker with the containerd image store reference
+	// the manifests of every platform of a multi-platform image, but only
+	// contain the platforms which were pulled. Newer versions of ctr can
+	// skip the missing manifests instead of failing the import.
+	// https://github.com/kubernetes-sigs/kind/issues/3795
+	if supportsSkipMissing(n) {
+		args = append(args, "--skip-missing")
+	}
+	args = append(args, "-")
+	cmd := n.Command("ctr", args...).SetStdin(image)
 	if err := cmd.Run(); err != nil {
 		return errors.Wrap(err, "failed to load image")
 	}
 	return nil
+}
+
+// supportsSkipMissing returns true if ctr on the node supports the
+// --skip-missing flag for importing images, older node images do not
+func supportsSkipMissing(n nodes.Node) bool {
+	out, err := exec.Output(n.Command("ctr", "images", "import", "--help"))
+	if err != nil {
+		return false
+	}
+	return hasSkipMissingFlag(string(out))
+}
+
+// hasSkipMissingFlag returns true if the help output of ctr images import
+// lists the --skip-missing flag
+func hasSkipMissingFlag(help string) bool {
+	for _, field := range strings.Fields(help) {
+		if strings.TrimRight(field, ",") == "--skip-missing" {
+			return true
+		}
+	}
+	return false
 }
 
 func getSnapshotter(n nodes.Node) (string, error) {
