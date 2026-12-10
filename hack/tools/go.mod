@@ -4,7 +4,7 @@ go 1.27.0
 
 require (
 	github.com/golangci/golangci-lint/v2 v2.15.0
-	gotest.tools/gotestsum v1.12.0
+	gotest.tools/gotestsum v1.13.0
 	k8s.io/code-generator v0.37.3
 )
 
