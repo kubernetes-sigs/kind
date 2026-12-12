@@ -16,5 +16,19 @@ limitations under the License.
 
 package loadbalancer
 
-// Image defines the loadbalancer image:tag
+import "os"
+
+// Image defines the default loadbalancer image:tag
 const Image = "docker.io/envoyproxy/envoy:v1.36.2"
+
+// ImageEnv is the environment variable that overrides the loadbalancer image.
+// The image must be compatible with the default Envoy image.
+const ImageEnv = "KIND_EXPERIMENTAL_LOADBALANCER_IMAGE"
+
+// GetImage returns the loadbalancer image to run, honoring ImageEnv
+func GetImage() string {
+	if img := os.Getenv(ImageEnv); img != "" {
+		return img
+	}
+	return Image
+}
