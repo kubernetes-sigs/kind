@@ -27,7 +27,7 @@ REPO_ROOT:=${CURDIR}
 OUT_DIR=$(REPO_ROOT)/bin
 # Only read Git metadata from this checkout. Source archives can be unpacked
 # inside another repository, whose metadata does not describe kind.
-ifeq ($(shell test -e .git && echo yes),yes)
+ifeq ($(shell test -e $(REPO_ROOT)/.git && echo yes),yes)
 # record the source commit in the binary, overridable
 COMMIT?=$(shell git rev-parse HEAD 2>/dev/null)
 # count the commits since the last release
