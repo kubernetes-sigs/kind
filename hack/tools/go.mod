@@ -5,7 +5,7 @@ go 1.27.0
 require (
 	github.com/golangci/golangci-lint/v2 v2.15.0
 	gotest.tools/gotestsum v1.13.0
-	k8s.io/code-generator v0.37.3
+	k8s.io/code-generator v0.37.4
 )
 
 require (
@@ -222,7 +222,7 @@ require (
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 	honnef.co/go/tools v0.8.2 // indirect
-	k8s.io/apimachinery v0.37.3 // indirect
+	k8s.io/apimachinery v0.37.4 // indirect
 	k8s.io/gengo/v2 v2.0.0-20260408192533-25e2208e0dc3 // indirect
 	k8s.io/klog/v2 v2.140.0 // indirect
 	mvdan.cc/gofumpt v0.12.0 // indirect
