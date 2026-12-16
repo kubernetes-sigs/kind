@@ -211,6 +211,7 @@ controllerManager:
     "feature-gates": "{{ .FeatureGatesString }}"
 {{ end }}
     enable-hostpath-provisioner: "true"
+    kube-api-burst: "200"
     # configure ipv6 default addresses for IPv6 clusters
     {{ if .IPv6 -}}
     bind-address: "::"
@@ -354,6 +355,7 @@ controllerManager:
     "feature-gates": "{{ .FeatureGatesString }}"
 {{ end }}
     enable-hostpath-provisioner: "true"
+    kube-api-burst: "200"
     # configure ipv6 default addresses for IPv6 clusters
     {{ if .IPv6 -}}
     bind-address: "::"
@@ -513,6 +515,8 @@ controllerManager:
 {{- end }}
     - name: "enable-hostpath-provisioner"
       value: "true"
+    - name: "kube-api-burst"
+      value: "200"
 # configure ipv6 default addresses for IPv6 clusters
 {{ if .IPv6 }}
     - name: "bind-address"
