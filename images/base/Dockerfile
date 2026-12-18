@@ -154,7 +154,7 @@ RUN git clone --filter=tree:0 "${RUNC_CLONE_URL}" /runc \
     && export GOTOOLCHAIN="go${GO_VERSION}" \
     && export GOARCH=$TARGETARCH && export CC=$(target-cc) && export CGO_ENABLED=1 \
     && make runc \
-    && GOARCH=$TARGETARCH go-licenses save --save_path=/_LICENSES .
+    && GOARCH=$TARGETARCH GOFLAGS=-tags=seccomp go-licenses save --save_path=/_LICENSES .
 
 # stage for building crictl
 FROM go-build AS build-crictl
