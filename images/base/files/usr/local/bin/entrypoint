@@ -443,6 +443,26 @@ fix_certificate() {
   kubeadm init phase certs apiserver --config /kind/kubeadm.conf
 }
 
+# detect_node_ip prints the address to use for this node, looked up in the
+# getent database $1 (ahostsv4 or ahostsv6). The hostname resolves to one
+# address per attached network, in no guaranteed order. If the address saved
+# in file $2 on a previous boot is still among them it is kept, so that a
+# network attached after node creation cannot change the node address on
+# restart. Otherwise the first address is used.
+detect_node_ip() {
+  local database="$1" old_ip_file="$2"
+  local ips old_ip
+  ips="$( (timeout 5 getent "${database}" "$(hostname)" | cut -d' ' -f1) || true)"
+  if [[ -f "${old_ip_file}" ]]; then
+    old_ip="$(cat "${old_ip_file}")"
+    if [[ -n "${old_ip}" ]] && grep -qxF "${old_ip}" <<<"${ips}"; then
+      echo "${old_ip}"
+      return
+    fi
+  fi
+  head -n1 <<<"${ips}"
+}
+
 enable_network_magic(){
   # well-known docker embedded DNS is at 127.0.0.11:53
   local docker_embedded_dns_ip='127.0.0.11'
@@ -499,7 +519,7 @@ enable_network_magic(){
   )
   local should_fix_certificate=false
   # fixup IPs in manifests ...
-  curr_ipv4="$( (head -n1 <(timeout 5 getent ahostsv4 "$(hostname)") | cut -d' ' -f1) || true)"
+  curr_ipv4="$(detect_node_ip ahostsv4 /kind/old-ipv4)"
   log_info "detected IPv4 address: ${curr_ipv4}"
   if [ -f /kind/old-ipv4 ]; then
     old_ipv4=$(cat /kind/old-ipv4)
@@ -525,7 +545,7 @@ enable_network_magic(){
   fi
 
   # do IPv6
-  curr_ipv6="$( (head -n1 <(timeout 5 getent ahostsv6 "$(hostname)") | cut -d' ' -f1) || true)"
+  curr_ipv6="$(detect_node_ip ahostsv6 /kind/old-ipv6)"
   log_info "detected IPv6 address: ${curr_ipv6}"
   if [ -f /kind/old-ipv6 ]; then
     old_ipv6=$(cat /kind/old-ipv6)
