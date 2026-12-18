@@ -18,4 +18,4 @@ limitations under the License.
 package defaults
 
 // Image is the default for the Config.Image field, aka the default node image.
-const Image = "kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5"
+const Image = "gcr.io/k8s-staging-kind/node:v1.38.0@sha256:d9355c0efbe76d6e2c61bc00986953fa048bfdf987cecb4480de8080029ad770"
