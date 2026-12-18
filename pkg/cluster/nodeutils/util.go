@@ -83,40 +83,50 @@ func LoadImageArchive(n nodes.Node, image io.Reader) error {
 	if err != nil {
 		return err
 	}
-	args := []string{"--namespace=k8s.io", "images", "import", "--all-platforms", "--digests", "--snapshotter=" + snapshotter}
 	// Archives saved by docker with the containerd image store reference
 	// the manifests of every platform of a multi-platform image, but only
 	// contain the platforms which were pulled.
-	if supportsSkipMissing(n) {
-		args = append(args, "--skip-missing")
+	//
+	// Try with --skip-missing, and retry without it if ctr on the node
+	// rejects the flag. Retrying reads the archive again, so the flag is
+	// only used when the archive can be rewound.
+	var start int64
+	seeker, canRetry := image.(io.Seeker)
+	if canRetry {
+		if start, err = seeker.Seek(0, io.SeekCurrent); err != nil {
+			canRetry = false
+		}
 	}
-	args = append(args, "-")
-	cmd := n.Command("ctr", args...).SetStdin(image)
-	if err := cmd.Run(); err != nil {
+	err = importImageArchive(n, image, snapshotter, canRetry)
+	if err != nil && canRetry && isSkipMissingUnsupported(err) {
+		if _, err := seeker.Seek(start, io.SeekStart); err != nil {
+			return errors.Wrap(err, "failed to rewind image archive")
+		}
+		err = importImageArchive(n, image, snapshotter, false)
+	}
+	if err != nil {
 		return errors.Wrap(err, "failed to load image")
 	}
 	return nil
 }
 
-// supportsSkipMissing returns true if ctr on the node supports the
-// --skip-missing flag for importing images, older node images do not
-func supportsSkipMissing(n nodes.Node) bool {
-	out, err := exec.Output(n.Command("ctr", "images", "import", "--help"))
-	if err != nil {
-		return false
+func importImageArchive(n nodes.Node, image io.Reader, snapshotter string, skipMissing bool) error {
+	args := []string{"--namespace=k8s.io", "images", "import", "--all-platforms", "--digests", "--snapshotter=" + snapshotter}
+	if skipMissing {
+		args = append(args, "--skip-missing")
 	}
-	return hasSkipMissingFlag(string(out))
+	args = append(args, "-")
+	return n.Command("ctr", args...).SetStdin(image).Run()
 }
 
-// hasSkipMissingFlag returns true if the help output of ctr images import
-// lists the --skip-missing flag
-func hasSkipMissingFlag(help string) bool {
-	for _, field := range strings.Fields(help) {
-		if strings.TrimRight(field, ",") == "--skip-missing" {
-			return true
-		}
+// isSkipMissingUnsupported returns true if err is from ctr rejecting the
+// --skip-missing flag, which older node images do not have
+func isSkipMissingUnsupported(err error) bool {
+	runErr := exec.RunErrorForError(err)
+	if runErr == nil {
+		return false
 	}
-	return false
+	return strings.Contains(string(runErr.Output), "flag provided but not defined: -skip-missing")
 }
 
 func getSnapshotter(n nodes.Node) (string, error) {

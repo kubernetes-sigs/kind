@@ -17,7 +17,14 @@ limitations under the License.
 package nodeutils
 
 import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"strings"
 	"testing"
+
+	"sigs.k8s.io/kind/pkg/exec"
 )
 
 func TestParseSnapshotter(t *testing.T) {
@@ -289,42 +296,144 @@ func TestParseSnapshotter(t *testing.T) {
 	}
 }
 
-func TestHasSkipMissingFlag(t *testing.T) {
+// fakeNode is a node which records the ctr images import commands run
+// against it, and fails them when the flags are not supported
+type fakeNode struct {
+	// supportsSkipMissing is whether ctr has the --skip-missing flag
+	supportsSkipMissing bool
+	// imports are the args and the stdin of each ctr images import
+	imports [][]string
+	stdins  []string
+}
+
+func (n *fakeNode) String() string              { return "fake" }
+func (n *fakeNode) Role() (string, error)       { return "", nil }
+func (n *fakeNode) IP() (string, string, error) { return "", "", nil }
+func (n *fakeNode) SerialLogs(io.Writer) error  { return nil }
+func (n *fakeNode) Command(c string, a ...string) exec.Cmd {
+	return &fakeCmd{node: n, args: append([]string{c}, a...)}
+}
+func (n *fakeNode) CommandContext(_ context.Context, c string, a ...string) exec.Cmd {
+	return n.Command(c, a...)
+}
+
+type fakeCmd struct {
+	node   *fakeNode
+	args   []string
+	stdin  io.Reader
+	stdout io.Writer
+}
+
+func (c *fakeCmd) SetEnv(...string) exec.Cmd      { return c }
+func (c *fakeCmd) SetStdin(r io.Reader) exec.Cmd  { c.stdin = r; return c }
+func (c *fakeCmd) SetStdout(w io.Writer) exec.Cmd { c.stdout = w; return c }
+func (c *fakeCmd) SetStderr(io.Writer) exec.Cmd   { return c }
+func (c *fakeCmd) Run() error {
+	joined := strings.Join(c.args, " ")
+	switch {
+	case joined == "containerd config dump":
+		_, _ = io.WriteString(c.stdout, "version = 2\n[plugins.\"io.containerd.grpc.v1.cri\".containerd]\nsnapshotter = \"overlayfs\"\n")
+		return nil
+	case strings.HasPrefix(joined, "ctr --namespace=k8s.io images import "):
+		// ctr reads some or all of the archive before failing
+		b, _ := io.ReadAll(c.stdin)
+		c.node.imports = append(c.node.imports, c.args)
+		c.node.stdins = append(c.node.stdins, string(b))
+		if !c.node.supportsSkipMissing && strings.Contains(joined, " --skip-missing ") {
+			return &exec.RunError{
+				Command: c.args,
+				// as output by ctr in containerd 1.7 and 2.x
+				Output: []byte("Incorrect Usage: flag provided but not defined: -skip-missing\n\nNAME:\n   ctr images import\n\nctr: flag provided but not defined: -skip-missing\n"),
+				Inner:  errExit,
+			}
+		}
+		return nil
+	}
+	return &exec.RunError{Command: c.args, Output: []byte("unexpected command"), Inner: errExit}
+}
+
+// errExit is the underlying error of the failed fake commands
+var errExit = errors.New("exit status 1")
+
+// unseekable hides the Seek method of the reader
+type unseekable struct{ io.Reader }
+
+func TestLoadImageArchiveSkipMissing(t *testing.T) {
 	t.Parallel()
+	const archive = "image archive"
+	hasFlag := func(args []string) bool {
+		return strings.Contains(strings.Join(args, " "), " --skip-missing ")
+	}
 	cases := []struct {
-		name string
-		help string
-		want bool
+		name     string
+		supports bool
+		seekable bool
+		// wantFlags is whether each expected import has the flag
+		wantFlags []bool
 	}{
-		{
-			name: "supported",
-			help: `OPTIONS:
-   --all-platforms                    Imports content for all platforms, false by default
-   --skip-missing                     Skip the manifests referenced by an index which are missing from the archive
-   --no-unpack                        Skip unpacking the images`,
-			want: true,
-		},
-		{
-			name: "unsupported",
-			help: `OPTIONS:
-   --all-platforms                    Imports content for all platforms, false by default
-   --skip-digest-for-named            Skip applying --digests option to images named in the importing tar
-   --no-unpack                        Skip unpacking the images`,
-			want: false,
-		},
-		{
-			name: "empty",
-			help: "",
-			want: false,
-		},
+		{name: "supported", supports: true, seekable: true, wantFlags: []bool{true}},
+		{name: "unsupported retries without the flag", supports: false, seekable: true, wantFlags: []bool{true, false}},
+		{name: "supported, cannot rewind", supports: true, seekable: false, wantFlags: []bool{false}},
+		{name: "unsupported, cannot rewind", supports: false, seekable: false, wantFlags: []bool{false}},
 	}
 	for _, tc := range cases {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := hasSkipMissingFlag(tc.help); got != tc.want {
-				t.Errorf("hasSkipMissingFlag() = %v, want %v", got, tc.want)
+			n := &fakeNode{supportsSkipMissing: tc.supports}
+			var image io.Reader = bytes.NewReader([]byte(archive))
+			if !tc.seekable {
+				image = unseekable{image}
+			}
+			if err := LoadImageArchive(n, image); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if len(n.imports) != len(tc.wantFlags) {
+				t.Fatalf("expected %d imports, got %d: %v", len(tc.wantFlags), len(n.imports), n.imports)
+			}
+			for i, want := range tc.wantFlags {
+				if got := hasFlag(n.imports[i]); got != want {
+					t.Errorf("import %d: --skip-missing = %v, want %v", i, got, want)
+				}
+				// every attempt must be given the whole archive
+				if n.stdins[i] != archive {
+					t.Errorf("import %d: read %q, want %q", i, n.stdins[i], archive)
+				}
 			}
 		})
 	}
 }
+
+func TestLoadImageArchiveError(t *testing.T) {
+	t.Parallel()
+	// an import error which is not about the flag is returned, not retried
+	n := &failingNode{fakeNode: fakeNode{supportsSkipMissing: true}}
+	err := LoadImageArchive(n, bytes.NewReader([]byte("image archive")))
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	if n.imports != 1 {
+		t.Fatalf("expected 1 import, got %d", n.imports)
+	}
+}
+
+type failingNode struct {
+	fakeNode
+	imports int
+}
+
+func (n *failingNode) Command(c string, a ...string) exec.Cmd {
+	if c == "ctr" && len(a) > 0 && a[0] == "--namespace=k8s.io" {
+		n.imports++
+		return &errCmd{err: &exec.RunError{Command: append([]string{c}, a...), Output: []byte("ctr: content digest sha256:abc: not found"), Inner: errExit}}
+	}
+	return n.fakeNode.Command(c, a...)
+}
+
+type errCmd struct{ err error }
+
+func (c *errCmd) Run() error                   { return c.err }
+func (c *errCmd) SetEnv(...string) exec.Cmd    { return c }
+func (c *errCmd) SetStdin(io.Reader) exec.Cmd  { return c }
+func (c *errCmd) SetStdout(io.Writer) exec.Cmd { return c }
+func (c *errCmd) SetStderr(io.Writer) exec.Cmd { return c }
