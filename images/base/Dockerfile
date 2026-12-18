@@ -110,7 +110,7 @@ RUN echo "Ensuring /etc/kubernetes/manifests" \
 FROM --platform=$BUILDPLATFORM $BASE_IMAGE AS go-build
 COPY --chmod=0755 files/usr/local/bin/* /usr/local/bin/
 COPY --chmod=0755 scripts/third_party/gimme/gimme /usr/local/bin/
-COPY --chmod=0755 scripts/target-cc /usr/local/bin/
+COPY --chmod=0755 scripts/target-cc scripts/target-rust /usr/local/bin/
 # tools needed at build-time only
 # first ensure we can install packages for both architectures
 RUN dpkg --add-architecture arm64 && dpkg --add-architecture amd64 \
@@ -142,19 +142,53 @@ RUN git clone --filter=tree:0 "${CONTAINERD_CLONE_URL}" /containerd \
     && GOARCH=$TARGETARCH go-licenses save --save_path=/_LICENSES \
         ./cmd/ctr ./cmd/containerd ./cmd/containerd-shim-runc-v2
 
-# stage for building runc
-FROM go-build AS build-runc
-ARG TARGETARCH GO_VERSION
-ARG RUNC_VERSION="v1.4.3"
+# stage for fetching runc source, used to build both libpathrs and runc
+FROM go-build AS runc-source
+# NOTE: we match the runc version containerd pins in script/setup/runc-version
+ARG RUNC_VERSION="v1.5.3"
 ARG RUNC_CLONE_URL="https://github.com/opencontainers/runc"
 RUN git clone --filter=tree:0 "${RUNC_CLONE_URL}" /runc \
     && cd /runc \
-    && git checkout "${RUNC_VERSION}" \
+    && git checkout "${RUNC_VERSION}"
+
+# stage for building libpathrs, runc >= 1.5 uses this rust library by default
+# for safer path resolution, it is not packaged in debian trixie so we build it
+# from source as a static library and link it into runc
+# NOTE: we use libpathrs under the MPL-2.0, see README.md#licensing
+FROM go-build AS build-libpathrs
+ARG TARGETARCH
+# defaults to the version runc builds with, from LIBPATHRS_VERSION in runc's Dockerfile
+ARG LIBPATHRS_VERSION=""
+ARG LIBPATHRS_CLONE_URL="https://github.com/cyphar/libpathrs"
+RUN clean-install cargo libstd-rust-dev:amd64 libstd-rust-dev:arm64
+COPY --chmod=0755 scripts/libpathrs-licenses /usr/local/bin/
+COPY --from=runc-source /runc/Dockerfile /runc/Dockerfile
+RUN export LIBPATHRS_VERSION="${LIBPATHRS_VERSION:-v$(sed -n 's/^ARG LIBPATHRS_VERSION=//p' /runc/Dockerfile)}" \
+    && if ! echo "${LIBPATHRS_VERSION}" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?'; then \
+        echo "invalid libpathrs version: '${LIBPATHRS_VERSION}'" >&2; exit 1; \
+    fi \
+    && git clone --filter=tree:0 "${LIBPATHRS_CLONE_URL}" /libpathrs \
+    && cd /libpathrs \
+    && git checkout "${LIBPATHRS_VERSION}" \
+    && export RUST_TARGET=$(target-rust) \
+    && make target/release/libpathrs.a \
+        EXTRA_CARGO_FLAGS="--release --locked --target=${RUST_TARGET}" \
+    && ./install.sh --rust-target="${RUST_TARGET}" --disable-shared \
+        --prefix=/opt/libpathrs --libdir=/opt/libpathrs/lib \
+    && libpathrs-licenses /_LICENSES
+
+# stage for building runc
+FROM go-build AS build-runc
+ARG TARGETARCH GO_VERSION
+COPY --from=build-libpathrs /opt/libpathrs /opt/libpathrs
+COPY --from=runc-source /runc /runc
+RUN cd /runc \
     && eval "$(gimme "${GO_VERSION}")" \
     && export GOTOOLCHAIN="go${GO_VERSION}" \
     && export GOARCH=$TARGETARCH && export CC=$(target-cc) && export CGO_ENABLED=1 \
+    && export PKG_CONFIG_PATH=/opt/libpathrs/lib/pkgconfig \
     && make runc \
-    && GOARCH=$TARGETARCH GOFLAGS=-tags=seccomp go-licenses save --save_path=/_LICENSES .
+    && GOARCH=$TARGETARCH GOFLAGS=-tags=seccomp,libpathrs go-licenses save --save_path=/_LICENSES .
 
 # stage for building crictl
 FROM go-build AS build-crictl
@@ -220,8 +254,9 @@ RUN ctr oci spec \
 COPY --from=build-containerd /_LICENSES/* /LICENSES/
 # copy over runc build and install
 COPY --from=build-runc /runc/runc /usr/local/sbin/runc
-RUN runc --version
+RUN runc --version && runc --version | grep -q libpathrs
 COPY --from=build-runc /_LICENSES/* /LICENSES/
+COPY --from=build-libpathrs /_LICENSES/* /LICENSES/
 # copy over crictl build and install
 COPY --from=build-crictl /cri-tools/build/crictl /usr/local/bin/
 COPY --from=build-crictl /_LICENSES/* /LICENSES/
