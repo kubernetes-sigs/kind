@@ -29,8 +29,8 @@ FROM $BASE_IMAGE AS base
 COPY --chmod=0755 files/usr/local/bin/* /usr/local/bin/
 
 COPY --chmod=0644 files/kind/ /kind/
-# COPY only applies to files, not the directory itself, so the permissions are
-# fixed in RUN below with a chmod.
+# --chmod also applies to the directories COPY creates, so the permissions of
+# directories copied with 0644 are fixed in RUN below with a chmod.
 COPY --chmod=0755 files/kind/bin/ /kind/bin/
 
 COPY --chmod=0644 files/LICENSES/* /LICENSES/
@@ -72,7 +72,8 @@ COPY --chmod=0644 files/etc/systemd/system/kubelet.service.d/* /etc/systemd/syst
 # Finally we adjust tempfiles cleanup to be 1 minute after "boot" instead of 15m
 # This is plenty after we've done initial setup for a node, but before we are
 # likely to try to export logs etc.
-RUN chmod 755 /kind /kind/bin && \
+RUN chmod 755 /kind /kind/bin /LICENSES /etc/containerd /etc/sysctl.d \
+        /etc/systemd/system/kubelet.service.d && \
     echo "Installing Packages ..." \
     && DEBIAN_FRONTEND=noninteractive clean-install \
       systemd \
