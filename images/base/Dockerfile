@@ -34,11 +34,13 @@ COPY --chmod=0644 files/kind/ /kind/
 COPY --chmod=0755 files/kind/bin/ /kind/bin/
 
 COPY --chmod=0644 files/LICENSES/* /LICENSES/
-COPY --chmod=0644 files/etc/* /etc/
+# NOTE: a directory matched by a wildcard has its contents copied to the
+# destination, so only match files here
+COPY --chmod=0644 files/etc/crictl.yaml /etc/
 COPY --chmod=0644 files/etc/containerd/* /etc/containerd/
 COPY --chmod=0644 files/etc/default/* /etc/default/
 COPY --chmod=0644 files/etc/sysctl.d/* /etc/sysctl.d/
-COPY --chmod=0644 files/etc/systemd/system/* /etc/systemd/system/
+COPY --chmod=0644 files/etc/systemd/system/*.service files/etc/systemd/system/*.slice /etc/systemd/system/
 COPY --chmod=0644 files/etc/systemd/system/kubelet.service.d/* /etc/systemd/system/kubelet.service.d/
 
 # Install dependencies, first from apt, then from release tarballs.
