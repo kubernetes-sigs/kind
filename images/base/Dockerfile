@@ -33,7 +33,7 @@ COPY --chmod=0644 files/kind/ /kind/
 # fixed in RUN below with a chmod.
 COPY --chmod=0755 files/kind/bin/ /kind/bin/
 
-COPY --chmod=0644 files/LICENSES/* /LICENSES/*
+COPY --chmod=0644 files/LICENSES/* /LICENSES/
 COPY --chmod=0644 files/etc/* /etc/
 COPY --chmod=0644 files/etc/containerd/* /etc/containerd/
 COPY --chmod=0644 files/etc/default/* /etc/default/
