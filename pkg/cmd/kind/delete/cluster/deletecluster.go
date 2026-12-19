@@ -22,6 +22,7 @@ import (
 
 	"sigs.k8s.io/kind/pkg/cluster"
 	"sigs.k8s.io/kind/pkg/cmd"
+	"sigs.k8s.io/kind/pkg/cmd/kind/internal/completion"
 	"sigs.k8s.io/kind/pkg/errors"
 	"sigs.k8s.io/kind/pkg/log"
 
@@ -68,17 +69,7 @@ Errors will only occur if the cluster resources exist and are not able to be del
 		"sets kubeconfig path instead of $KUBECONFIG or $HOME/.kube/config",
 	)
 
-	cobra.CheckErr(cmd.RegisterFlagCompletionFunc("name", func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
-		clusters, err := cluster.NewProvider(
-			cluster.ProviderWithLogger(logger),
-			runtime.GetDefault(logger),
-		).List()
-		if err != nil {
-			return nil, cobra.ShellCompDirectiveError
-		}
-
-		return clusters, cobra.ShellCompDirectiveNoFileComp
-	}))
+	cobra.CheckErr(cmd.RegisterFlagCompletionFunc("name", completion.ClusterNames(logger)))
 
 	return cmd
 }
