@@ -25,6 +25,7 @@ import (
 	"sigs.k8s.io/kind/pkg/cluster"
 	"sigs.k8s.io/kind/pkg/cluster/nodes"
 	"sigs.k8s.io/kind/pkg/cmd"
+	"sigs.k8s.io/kind/pkg/cmd/kind/internal/completion"
 	"sigs.k8s.io/kind/pkg/log"
 
 	"sigs.k8s.io/kind/pkg/internal/cli"
@@ -62,6 +63,7 @@ func NewCommand(logger log.Logger, streams cmd.IOStreams) *cobra.Command {
 		false,
 		"If present, list all the available nodes across all cluster contexts. Current context is ignored even if specified with --name.",
 	)
+	cobra.CheckErr(cmd.RegisterFlagCompletionFunc("name", completion.ClusterNames(logger)))
 	return cmd
 }
 
