@@ -213,7 +213,11 @@ func runArgsForNode(node *config.Node, clusterIPFamily config.ClusterIPFamily, n
 	)
 
 	// convert mounts and port mappings to container run args
-	args = append(args, generateMountBindings(node.ExtraMounts...)...)
+	mountArgs, err := generateMountBindings(node.ExtraMounts...)
+	if err != nil {
+		return nil, err
+	}
+	args = append(args, mountArgs...)
 	mappingArgs, err := generatePortMappings(clusterIPFamily, node.ExtraPortMappings...)
 	if err != nil {
 		return nil, err
@@ -341,9 +345,19 @@ func getSubnets(networkName string) ([]string, error) {
 // is a comma-separated list of the following strings:
 // 'ro', if the path is read only
 // 'Z', if the volume requires SELinux relabeling
-func generateMountBindings(mounts ...config.Mount) []string {
+// Mounts whose paths contain ':' are instead converted to '--mount' syntax,
+// see generateMountFlag.
+func generateMountBindings(mounts ...config.Mount) ([]string, error) {
 	args := make([]string, 0, len(mounts))
 	for _, m := range mounts {
+		if needsMountSyntax(m) {
+			arg, err := generateMountFlag(m)
+			if err != nil {
+				return nil, err
+			}
+			args = append(args, arg)
+			continue
+		}
 		bind := fmt.Sprintf("%s:%s", m.HostPath, m.ContainerPath)
 		var attrs []string
 		if m.Readonly {
@@ -370,7 +384,48 @@ func generateMountBindings(mounts ...config.Mount) []string {
 		}
 		args = append(args, fmt.Sprintf("--volume=%s", bind))
 	}
-	return args
+	return args, nil
+}
+
+// needsMountSyntax returns true if the mount cannot be expressed with
+// '--volume', because ':' is the '--volume' field separator.
+func needsMountSyntax(m config.Mount) bool {
+	return strings.Contains(m.HostPath, ":") || strings.Contains(m.ContainerPath, ":")
+}
+
+// generateMountFlag converts a mount to a '--mount=type=bind,...' arg.
+// See https://github.com/kubernetes-sigs/kind/issues/3470
+// This is only used for paths containing ':' to avoid changing behavior for
+// everything else: unlike '--volume', '--mount' does not create a missing
+// host directory, it fails instead.
+// podman's '--mount' supports 'relabel=private' (equivalent to ':Z'), but
+// selinuxRelabel is rejected here to keep the same behavior as the docker
+// provider for paths containing ':'.
+func generateMountFlag(m config.Mount) (string, error) {
+	if m.SelinuxRelabel {
+		return "", errors.Errorf("extraMount %q -> %q: selinuxRelabel is not supported for paths containing ':'", m.HostPath, m.ContainerPath)
+	}
+	if strings.Contains(m.HostPath, ",") || strings.Contains(m.ContainerPath, ",") {
+		return "", errors.Errorf("extraMount %q -> %q: paths containing both ':' and ',' are not supported (podman --mount options are comma-separated)", m.HostPath, m.ContainerPath)
+	}
+	attrs := []string{
+		"type=bind",
+		"source=" + m.HostPath,
+		"target=" + m.ContainerPath,
+	}
+	if m.Readonly {
+		attrs = append(attrs, "readonly")
+	}
+	switch m.Propagation {
+	case config.MountPropagationNone:
+		// noop, private is default
+	case config.MountPropagationBidirectional:
+		attrs = append(attrs, "bind-propagation=rshared")
+	case config.MountPropagationHostToContainer:
+		attrs = append(attrs, "bind-propagation=rslave")
+	default: // Falls back to "private"
+	}
+	return fmt.Sprintf("--mount=%s", strings.Join(attrs, ",")), nil
 }
 
 // generatePortMappings converts the portMappings list to a list of args for podman
