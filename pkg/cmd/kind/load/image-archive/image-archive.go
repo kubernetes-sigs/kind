@@ -19,6 +19,7 @@ package load
 
 import (
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/spf13/cobra"
@@ -131,6 +132,24 @@ func loadArchiveToNodes(logger log.Logger, provider *cluster.Provider, clusterNa
 		}
 	}
 
+	info, err := os.Stat(imageArchivePath)
+	if err != nil {
+		return errors.Wrap(err, "failed to open image")
+	}
+	// A pipe such as <(...) or /dev/stdin can be read only once, so read it
+	// once and stream it to all nodes instead of opening it for each node.
+	if !info.Mode().IsRegular() && len(selectedNodes) > 1 {
+		f, err := os.Open(imageArchivePath)
+		if err != nil {
+			return errors.Wrap(err, "failed to open image")
+		}
+		defer f.Close()
+		logger.V(2).Infof("Loading Docker Image from archive %s to %d nodes", imageArchivePath, len(selectedNodes))
+		return fanOut(f, len(selectedNodes), func(i int, r io.Reader) error {
+			return nodeutils.LoadImageArchive(selectedNodes[i], r)
+		})
+	}
+
 	// Load the image on the selected nodes
 	fns := []func() error{}
 	for _, selectedNode := range selectedNodes {
@@ -151,4 +170,38 @@ func loadImage(logger log.Logger, imageTarName string, node nodes.Node) error {
 	defer f.Close()
 	logger.V(2).Infof("Loading Docker Image from archive %s to node %s", imageTarName, node.String())
 	return nodeutils.LoadImageArchive(node, f)
+}
+
+// fanOut streams src to n concurrent load calls, each with its own reader.
+// It fails as soon as the copy or any load fails, and stops the others then.
+func fanOut(src io.Reader, n int, load func(i int, r io.Reader) error) error {
+	readers := make([]*io.PipeReader, n)
+	pipeWriters := make([]*io.PipeWriter, n)
+	writers := make([]io.Writer, n)
+	for i := range readers {
+		readers[i], pipeWriters[i] = io.Pipe()
+		writers[i] = pipeWriters[i]
+	}
+	fns := []func() error{func() error {
+		_, err := io.Copy(io.MultiWriter(writers...), src)
+		for _, w := range pipeWriters {
+			// a nil error gives the readers io.EOF
+			_ = w.CloseWithError(err)
+		}
+		return err
+	}}
+	for i := range readers {
+		i := i // capture loop variable
+		fns = append(fns, func() error {
+			if err := load(i, readers[i]); err != nil {
+				_ = readers[i].CloseWithError(err)
+				return err
+			}
+			// a load may stop reading before the end of the archive,
+			// drain the rest so that the other loads still get it
+			_, err := io.Copy(io.Discard, readers[i])
+			return err
+		})
+	}
+	return errors.UntilErrorConcurrent(fns)
 }
