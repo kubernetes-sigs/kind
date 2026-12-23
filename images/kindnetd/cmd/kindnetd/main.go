@@ -243,14 +243,15 @@ func main() {
 	informerResolver, err := podinfo.NewInformerResolver(podInformer.Informer())
 	if err != nil {
 		klog.Infof("Error creating informer resolver: %v, skipping network policies", err)
+	} else if podInfoProvider, err := podinfo.NewInformerProvider(
+		podInformer,
+		netpolInformers.Core().V1().Namespaces(),
+		nodeInformer,
+		nil,
+		[]podinfo.IPResolver{informerResolver},
+	); err != nil {
+		klog.Infof("Error creating pod info provider: %v, skipping network policies", err)
 	} else {
-		podInfoProvider := podinfo.NewInformerProvider(
-			podInformer,
-			netpolInformers.Core().V1().Namespaces(),
-			nodeInformer,
-			[]podinfo.IPResolver{informerResolver},
-		)
-
 		stdNetPolEvaluator := networkpolicy.NewStandardNetworkPolicy(
 			nodeName,
 			netpolInformers.Core().V1().Namespaces(),
@@ -262,6 +263,7 @@ func main() {
 			podInfoProvider,
 			[]api.PolicyEvaluator{stdNetPolEvaluator},
 		)
+		policyEngine.SetNodeName(nodeName)
 
 		networkPolicyController, err := dataplane.NewController(
 			policyEngine,
