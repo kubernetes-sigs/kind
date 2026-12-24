@@ -79,6 +79,7 @@ func NewCommand(logger log.Logger, streams cmd.IOStreams) *cobra.Command {
 		"comma separated list of nodes to load images into",
 	)
 	cobra.CheckErr(cmd.RegisterFlagCompletionFunc("name", completion.ClusterNames(logger)))
+	cobra.CheckErr(cmd.RegisterFlagCompletionFunc("nodes", completion.NodeNames(logger)))
 	return cmd
 }
 

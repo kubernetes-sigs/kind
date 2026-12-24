@@ -18,6 +18,8 @@ limitations under the License.
 package completion
 
 import (
+	"strings"
+
 	"github.com/spf13/cobra"
 
 	"sigs.k8s.io/kind/pkg/cluster"
@@ -42,5 +44,29 @@ func clusterNames(listClusters func() ([]string, error)) func(cmd *cobra.Command
 			return nil, cobra.ShellCompDirectiveError
 		}
 		return clusters, cobra.ShellCompDirectiveNoFileComp
+	}
+}
+
+// NodeNames returns a cobra completion function that lists the internal nodes
+// in the cluster selected by the command's --name flag.
+func NodeNames(logger log.Logger) func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+	return func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		name, err := cmd.Flags().GetString("name")
+		if err != nil {
+			return nil, cobra.ShellCompDirectiveError
+		}
+		provider := cluster.NewProvider(cluster.ProviderWithLogger(logger), runtime.GetDefault(logger))
+		nodes, err := provider.ListInternalNodes(name)
+		if err != nil {
+			return nil, cobra.ShellCompDirectiveError
+		}
+
+		// --nodes is a comma-separated list; keep any values already typed.
+		prefix := toComplete[:strings.LastIndex(toComplete, ",")+1]
+		names := make([]string, 0, len(nodes))
+		for _, node := range nodes {
+			names = append(names, prefix+node.String())
+		}
+		return names, cobra.ShellCompDirectiveNoFileComp
 	}
 }
