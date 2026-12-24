@@ -95,44 +95,47 @@ Alternatively, see [Helpful Tips for WSL2](#helpful-tips-for-wsl2)
 
 ## Kubernetes Service with Session Affinity
 
-If you want to create a Kubernetes Service with `sessionAffinity: ClientIP` it will not be accessible (and neither will any Service created afterwards).
-WSL2 kernel is missing `xt_recent` kernel module, which is used by Kube Proxy to implement session affinity. You need to compile a custom kernel to enable this feature.
+When kube-proxy runs in iptables mode, it uses the `xt_recent` kernel module to
+implement `sessionAffinity: ClientIP`. If the running WSL2 kernel lacks support
+for this match, kube-proxy can fail to update the rules for this and other Services.
 
-1. Build a kernel with `xt_recent` kernel module enabled
-    {{< codeFromInline lang="bash" >}}
-docker run --name wsl-kernel-builder --rm -it ubuntu:latest bash
+Microsoft's [released WSL2 kernel configurations](https://github.com/microsoft/WSL2-Linux-Kernel/releases)
+for 5.10, 5.15 and 6.1 leave `CONFIG_NETFILTER_XT_MATCH_RECENT` disabled. The
+released 6.6 and 6.18 configurations enable it as a module (`=m`) on both
+x86_64 and arm64. See, for example, the
+[5.15.167.4 x86_64 configuration](https://github.com/microsoft/WSL2-Linux-Kernel/blob/linux-msft-wsl-5.15.167.4/arch/x86/configs/config-wsl),
+[6.6.36.3 x86_64 configuration](https://github.com/microsoft/WSL2-Linux-Kernel/blob/linux-msft-wsl-6.6.36.3/arch/x86/configs/config-wsl), and
+[6.18.20.1 arm64 configuration](https://github.com/microsoft/WSL2-Linux-Kernel/blob/linux-msft-wsl-6.18.20.1/arch/arm64/configs/config-wsl-arm64).
+A module-enabled configuration does not guarantee that the matching module is
+available in your WSL2 environment.
 
-WSL_COMMIT_REF=linux-msft-wsl-6.6.87.2-1 # change this line to the version you want to build
+Check the running kernel from WSL2:
 
-# Install dependencies
-apt update
-apt install -y git build-essential flex bison libssl-dev libelf-dev bc dwarves python3 cpio
-
-# Checkout WSL2 Kernel repo
-mkdir src
-cd src
-git init
-git remote add origin https://github.com/microsoft/WSL2-Linux-Kernel.git
-git config --local gc.auto 0
-git -c protocol.version=2 fetch --no-tags --prune --progress --no-recurse-submodules --depth=1 origin +${WSL_COMMIT_REF}:refs/remotes/origin/build/linux-msft-wsl-5.15.y
-git checkout --progress --force -B build/linux-msft-wsl-5.15.y refs/remotes/origin/build/linux-msft-wsl-5.15.y
-
-# Enable xt_recent kernel module
-sed -i 's/# CONFIG_NETFILTER_XT_MATCH_RECENT is not set/CONFIG_NETFILTER_XT_MATCH_RECENT=y/' Microsoft/config-wsl
-
-# Compile the kernel 
-make -j2 KCONFIG_CONFIG=Microsoft/config-wsl
-
-# From the host terminal copy the newly built kernel
-docker cp wsl-kernel-builder:/src/arch/x86/boot/bzImage .
+{{< codeFromInline lang="bash" >}}
+uname -r
+if [ -r /proc/config.gz ]; then
+    zgrep CONFIG_NETFILTER_XT_MATCH_RECENT /proc/config.gz
+fi
 {{< /codeFromInline >}}
-1. Configure WSL to use newly built kernel: https://docs.microsoft.com/en-us/windows/wsl/wsl-config#configure-global-options-with-wslconfig
 
-   Create a `.wslconfig` file in `C:\Users\<your-user-name>\`:
-    {{< codeFromInline lang="toml" >}}
-[wsl2]
-kernel=c:\\path\\to\\your\\kernel\\bzImage
+If the option is `=y`, the match is built into the kernel and no module needs
+to be loaded. If it is `=m`, you can check for a matching module and try loading
+it from WSL2:
+
+{{< codeFromInline lang="bash" >}}
+modprobe -n -v xt_recent
+sudo modprobe xt_recent
 {{< /codeFromInline >}}
+
+If the option is not set or loading the module fails, try updating WSL first.
+From PowerShell, run `wsl --update`, then `wsl --shutdown` (this stops all running
+WSL distributions). Restart WSL2 and your container runtime, and check again.
+
+If you still need a custom kernel, follow the build instructions in
+[Microsoft's WSL2 kernel repository](https://github.com/microsoft/WSL2-Linux-Kernel#build-instructions)
+for your selected release and architecture. Set `CONFIG_NETFILTER_XT_MATCH_RECENT=y`
+in its kernel configuration to build the match into the kernel, then configure
+WSL to use your kernel via [.wslconfig](https://learn.microsoft.com/en-us/windows/wsl/wsl-config#configuration-settings-for-wslconfig).
 
 ## Helpful Tips for WSL2
 
