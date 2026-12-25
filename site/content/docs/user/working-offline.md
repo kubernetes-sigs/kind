@@ -157,6 +157,16 @@ you also need to prepare HAProxy image in advance.
 
 You can find the specific tag currently in use at [loadbalancer source code][loadbalancer source code].
 
+If you need to use a mirror of this image, set the experimental
+`KIND_EXPERIMENTAL_LOADBALANCER_IMAGE` environment variable to the image you
+want kind to run instead. The image must be a copy of the default Envoy image,
+for example one pulled through your own registry.
+
+```sh
+KIND_EXPERIMENTAL_LOADBALANCER_IMAGE=registry.example.com/envoyproxy/envoy:v1.36.2 \
+  kind create cluster --config=ha-config.yaml
+```
+
 
 
 
@@ -172,4 +182,4 @@ You can find the specific tag currently in use at [loadbalancer source code][loa
 [docker tag]: https://docs.docker.com/engine/reference/commandline/tag/
 [base image]: https://kind.sigs.k8s.io/docs/design/base-image/
 [building the node image]: https://kind.sigs.k8s.io/docs/user/quick-start/#building-images
-[loadbalancer source code]: https://github.com/kubernetes-sigs/kind/blob/main/pkg/cluster/internal/loadbalancer/const.go#L20
+[loadbalancer source code]: https://github.com/kubernetes-sigs/kind/blob/main/pkg/cluster/internal/loadbalancer/const.go#L22
