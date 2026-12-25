@@ -223,6 +223,9 @@ e.g.
 - OverlayFS cannot be used unless the host is using kernel >= 5.11, or Ubuntu/Debian kernel
 - Cannot mount block storage
 - Cannot mount NFS
+- Pods with `hostUsers: false` (user namespaces) fail to start. The kernel only allows idmapped
+  mounts on a filesystem owned by the caller's user namespace, and the node's `/var` is backed by
+  the host filesystem.
 
 ## Creating a kind cluster with Rootless Docker
 
