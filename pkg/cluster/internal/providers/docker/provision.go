@@ -36,7 +36,7 @@ import (
 )
 
 // planCreation creates a slice of funcs that will create the containers
-func planCreation(cfg *config.Cluster, networkName string) (createContainerFuncs []func() error, err error) {
+func planCreation(cfg *config.Cluster, networkName, networkDriver string) (createContainerFuncs []func() error, err error) {
 	// we need to know all the names for NO_PROXY
 	// compute the names first before any actual node details
 	nodeNamer := common.MakeNodeNamer(cfg.Name)
@@ -73,7 +73,7 @@ func planCreation(cfg *config.Cluster, networkName string) (createContainerFuncs
 		// plan loadbalancer node
 		name := names[len(names)-1]
 		createContainerFuncs = append(createContainerFuncs, func() error {
-			args, err := runArgsForLoadBalancer(cfg, name, genericArgs)
+			args, err := runArgsForLoadBalancer(cfg, name, genericArgs, networkDriver)
 			if err != nil {
 				return err
 			}
@@ -102,14 +102,16 @@ func planCreation(cfg *config.Cluster, networkName string) (createContainerFuncs
 		switch node.Role {
 		case config.ControlPlaneRole:
 			createContainerFuncs = append(createContainerFuncs, func() error {
-				node.ExtraPortMappings = append(node.ExtraPortMappings,
-					config.PortMapping{
-						ListenAddress: apiServerAddress,
-						HostPort:      apiServerPort,
-						ContainerPort: common.APIServerInternalPort,
-					},
-				)
-				args, err := runArgsForNode(node, cfg.Networking.IPFamily, name, genericArgs)
+				if networkDriver != "macvlan" {
+					node.ExtraPortMappings = append(node.ExtraPortMappings,
+						config.PortMapping{
+							ListenAddress: apiServerAddress,
+							HostPort:      apiServerPort,
+							ContainerPort: common.APIServerInternalPort,
+						},
+					)
+				}
+				args, err := runArgsForNode(node, cfg.Networking.IPFamily, name, genericArgs, networkDriver)
 				if err != nil {
 					return err
 				}
@@ -117,7 +119,7 @@ func planCreation(cfg *config.Cluster, networkName string) (createContainerFuncs
 			})
 		case config.WorkerRole:
 			createContainerFuncs = append(createContainerFuncs, func() error {
-				args, err := runArgsForNode(node, cfg.Networking.IPFamily, name, genericArgs)
+				args, err := runArgsForNode(node, cfg.Networking.IPFamily, name, genericArgs, networkDriver)
 				if err != nil {
 					return err
 				}
@@ -213,7 +215,7 @@ func commonArgs(cluster string, cfg *config.Cluster, networkName string, nodeNam
 	return args, nil
 }
 
-func runArgsForNode(node *config.Node, clusterIPFamily config.ClusterIPFamily, name string, args []string) ([]string, error) {
+func runArgsForNode(node *config.Node, clusterIPFamily config.ClusterIPFamily, name string, args []string, networkDriver string) ([]string, error) {
 	args = append([]string{
 		"--hostname", name, // make hostname match container name
 		// label the node with the role ID
@@ -245,11 +247,13 @@ func runArgsForNode(node *config.Node, clusterIPFamily config.ClusterIPFamily, n
 
 	// convert mounts and port mappings to container run args
 	args = append(args, generateMountBindings(node.ExtraMounts...)...)
-	mappingArgs, err := generatePortMappings(clusterIPFamily, node.ExtraPortMappings...)
-	if err != nil {
-		return nil, err
+	if networkDriver != "macvlan" {
+		mappingArgs, err := generatePortMappings(clusterIPFamily, node.ExtraPortMappings...)
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, mappingArgs...)
 	}
-	args = append(args, mappingArgs...)
 
 	switch node.Role {
 	case config.ControlPlaneRole:
@@ -260,7 +264,7 @@ func runArgsForNode(node *config.Node, clusterIPFamily config.ClusterIPFamily, n
 	return append(args, node.Image), nil
 }
 
-func runArgsForLoadBalancer(cfg *config.Cluster, name string, args []string) ([]string, error) {
+func runArgsForLoadBalancer(cfg *config.Cluster, name string, args []string, networkDriver string) ([]string, error) {
 	args = append([]string{
 		"--hostname", name, // make hostname match container name
 		// label the node with the role ID
@@ -269,18 +273,22 @@ func runArgsForLoadBalancer(cfg *config.Cluster, name string, args []string) ([]
 		args...,
 	)
 
-	// load balancer port mapping
-	mappingArgs, err := generatePortMappings(cfg.Networking.IPFamily,
-		config.PortMapping{
-			ListenAddress: cfg.Networking.APIServerAddress,
-			HostPort:      cfg.Networking.APIServerPort,
-			ContainerPort: common.APIServerInternalPort,
-		},
-	)
-	if err != nil {
-		return nil, err
+	// Docker cannot publish ports on macvlan networks. Nodes receive a directly
+	// addressable IP on those networks, so the API server port does not need to
+	// be published on the host.
+	if networkDriver != "macvlan" {
+		mappingArgs, err := generatePortMappings(cfg.Networking.IPFamily,
+			config.PortMapping{
+				ListenAddress: cfg.Networking.APIServerAddress,
+				HostPort:      cfg.Networking.APIServerPort,
+				ContainerPort: common.APIServerInternalPort,
+			},
+		)
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, mappingArgs...)
 	}
-	args = append(args, mappingArgs...)
 
 	// finally, specify the image to run
 	args = append(args, loadbalancer.Image)

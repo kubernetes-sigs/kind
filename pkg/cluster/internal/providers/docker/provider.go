@@ -77,6 +77,10 @@ func (p *provider) Provision(status *cli.Status, cfg *config.Cluster) (err error
 	if err := ensureNetwork(networkName); err != nil {
 		return errors.Wrap(err, "failed to ensure docker network")
 	}
+	networkDriver, err := getNetworkDriver(networkName)
+	if err != nil {
+		return errors.Wrap(err, "failed to get docker network driver")
+	}
 
 	// actually provision the cluster
 	icons := strings.Repeat("📦 ", len(cfg.Nodes))
@@ -84,7 +88,7 @@ func (p *provider) Provision(status *cli.Status, cfg *config.Cluster) (err error
 	defer func() { status.End(err == nil) }()
 
 	// plan creating the containers
-	createContainerFuncs, err := planCreation(cfg, networkName)
+	createContainerFuncs, err := planCreation(cfg, networkName, networkDriver)
 	if err != nil {
 		return err
 	}
@@ -199,6 +203,15 @@ func (p *provider) GetAPIServerEndpoint(cluster string) (string, error) {
 	if err != nil {
 		return "", errors.Wrap(err, "failed to get api server port")
 	}
+	if len(lines) == 0 || (len(lines) == 1 && lines[0] == "") {
+		// When port publication is unsupported (e.g. on a macvlan network),
+		// the API server is reachable directly at the node's network address.
+		ipv4, ipv6, err := n.IP()
+		if err != nil {
+			return "", errors.Wrap(err, "failed to get api server node IP")
+		}
+		return apiServerEndpointFromNodeIPs(ipv4, ipv6)
+	}
 	if len(lines) != 1 {
 		return "", errors.Errorf("network details should only be one line, got %d lines", len(lines))
 	}
@@ -209,6 +222,16 @@ func (p *provider) GetAPIServerEndpoint(cluster string) (string, error) {
 
 	// join host and port
 	return net.JoinHostPort(parts[0], parts[1]), nil
+}
+
+func apiServerEndpointFromNodeIPs(ipv4, ipv6 string) (string, error) {
+	if ipv4 != "" {
+		return net.JoinHostPort(ipv4, fmt.Sprintf("%d", common.APIServerInternalPort)), nil
+	}
+	if ipv6 != "" {
+		return net.JoinHostPort(ipv6, fmt.Sprintf("%d", common.APIServerInternalPort)), nil
+	}
+	return "", errors.New("no node IP address available for api server endpoint")
 }
 
 // GetAPIServerInternalEndpoint is part of the providers.Provider interface
