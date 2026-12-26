@@ -98,9 +98,15 @@ func mergeExtraArgs(target, patch map[string]interface{}, key string, patchVersi
 	var patchSlice []interface{}
 	if slice, ok := patchVal.([]interface{}); ok {
 		patchSlice = slice
-	} else if patchVersion == "" {
-		if patchMap, ok := patchVal.(map[string]interface{}); ok {
+	} else if patchMap, ok := patchVal.(map[string]interface{}); ok {
+		if patchVersion == "" {
 			patchSlice = convertOldExtraArgsToNew(patchMap)
+		} else {
+			return errors.Errorf(
+				"%s in %s must be a list of {name, value} entries for v1beta4 targets (or omit apiVersion to auto-convert)",
+				key,
+				patchVersion,
+			)
 		}
 	}
 
