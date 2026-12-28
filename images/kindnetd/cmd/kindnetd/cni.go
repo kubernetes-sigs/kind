@@ -82,7 +82,7 @@ const cniConfigPath = "/etc/cni/net.d/10-kindnet.conflist"
 
 const cniConfigTemplate = `
 {
-	"cniVersion": "0.3.1",
+	"cniVersion": "1.0.0",
 	"name": "kindnet",
 	"plugins": [
 	{
