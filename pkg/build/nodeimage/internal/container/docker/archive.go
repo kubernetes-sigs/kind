@@ -79,6 +79,9 @@ func GetArchiveTags(path string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
+		if len(manifest) == 0 {
+			return nil, errors.Errorf("image archive %q has an empty manifest.json", path)
+		}
 		res = append(res, manifest[0].RepoTags...)
 	}
 	return res, nil
