@@ -29,7 +29,42 @@ difference for cluster stability.
 If you primarily plan to **build kind node images** (for example, with
 `kind build node-image` on macOS or Windows), the floor is higher and is
 about VM resources rather than cluster resources; see
-[Settings for Docker Desktop][docker-desktop-settings] in the quick start.
+[Settings for Docker Desktop](#settings-for-docker-desktop).
+
+## Settings for Docker Desktop
+
+If you are building Kubernetes (for example - `kind build node-image`) on MacOS or Windows then you need a minimum of 6GB of RAM
+dedicated to the virtual machine (VM) running the Docker engine. 8GB is recommended.
+
+> **Note**: Resource requirements vary depending on usage.
+> The values listed here are minimums for basic clusters.
+> Workloads such as building node images, multi-node clusters,
+> or running additional components may require more CPU and memory.
+
+To change the resource limits for the Docker on Mac, you'll need to open the
+**Preferences** menu.
+
+<img src="/docs/user/images/docker-pref-1.png"/>
+
+Now, go to the **Advanced** settings page, and change the
+settings there, see [changing Docker's resource limits][Docker resource lims].
+
+<img src="/docs/user/images/docker-pref-build.png" alt="Setting 8Gb of memory in Docker for Mac" />
+
+To change the resource limits for the Docker on Windows, you'll need to right-click the Moby
+icon on the taskbar, and choose "Settings". If you see "Switch to Linux Containers", then you'll need
+to do that first before opening "Settings"
+
+<img src="/docs/user/images/docker-pref-1-win.png"/>
+
+Now, go to the **Advanced** settings page, and change the
+settings there, see [changing Docker's resource limits][Docker resource lims].
+
+<img src="/docs/user/images/docker-pref-build-win.png" alt="Setting 8Gb of memory in Docker for Windows" />
+
+
+You may also try removing any unused data left by the Docker engine - e.g.,
+`docker system prune`.
 
 ## Measuring Cluster Usage
 
@@ -61,7 +96,7 @@ nerdctl stats $(nerdctl ps --filter label=io.x-k8s.kind.cluster=kind --format '{
 For per-pod measurements, install [metrics-server] (not bundled by default)
 and use `kubectl top nodes` / `kubectl top pods -A`.
 
-[docker-desktop-settings]: /docs/user/quick-start/#settings-for-docker-desktop
+[Docker resource lims]: https://docs.docker.com/docker-for-mac/#advanced
 [podman]: https://podman.io/
 [nerdctl]: https://github.com/containerd/nerdctl
 [metrics-server]: https://github.com/kubernetes-sigs/metrics-server
