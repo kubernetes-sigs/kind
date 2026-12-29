@@ -17,7 +17,6 @@ limitations under the License.
 package kubeconfig
 
 import (
-	"io"
 	"os"
 
 	yaml "go.yaml.in/yaml/v3"
@@ -60,20 +59,14 @@ func KINDFromRawKubeadm(rawKubeadmKubeConfig, clusterName, server string) (*Conf
 
 // read loads a KUBECONFIG file from configPath
 func read(configPath string) (*Config, error) {
-	// try to open, return default if no such file
-	f, err := os.Open(configPath)
+	rawExisting, err := os.ReadFile(configPath)
 	if os.IsNotExist(err) {
 		return &Config{}, nil
 	} else if err != nil {
 		return nil, errors.WithStack(err)
 	}
 
-	// otherwise read in and deserialize
 	cfg := &Config{}
-	rawExisting, err := io.ReadAll(f)
-	if err != nil {
-		return nil, errors.WithStack(err)
-	}
 	if err := yaml.Unmarshal(rawExisting, cfg); err != nil {
 		return nil, errors.WithStack(err)
 	}
