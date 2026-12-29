@@ -5,6 +5,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     labels:
       - "area/dependency"
       - "release-note-none"
@@ -19,6 +21,8 @@ updates:
     directory: "hack/tools/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     labels:
       - "area/dependency"
       - "release-note-none"
