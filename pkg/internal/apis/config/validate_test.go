@@ -354,6 +354,24 @@ func TestNodeValidate(t *testing.T) {
 			ExpectErrors: 1,
 		},
 		{
+			TestName: "Zero ContainerPort",
+			Node: func() Node {
+				cfg := newDefaultedNode(ControlPlaneRole)
+				cfg.ExtraPortMappings = []PortMapping{{ContainerPort: 0, HostPort: 8080}}
+				return cfg
+			}(),
+			ExpectErrors: 1,
+		},
+		{
+			TestName: "Negative ContainerPort",
+			Node: func() Node {
+				cfg := newDefaultedNode(ControlPlaneRole)
+				cfg.ExtraPortMappings = []PortMapping{{ContainerPort: -1, HostPort: 8080}}
+				return cfg
+			}(),
+			ExpectErrors: 1,
+		},
+		{
 			TestName: "Invalid HostPort",
 			Node: func() Node {
 				cfg := newDefaultedNode(ControlPlaneRole)
