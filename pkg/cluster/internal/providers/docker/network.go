@@ -175,6 +175,18 @@ func getDefaultNetworkMTU() int {
 	return mtu
 }
 
+func getNetworkDriver(name string) (string, error) {
+	cmd := exec.Command("docker", "network", "inspect", "--format", "{{.Driver}}", name)
+	lines, err := exec.OutputLines(cmd)
+	if err != nil {
+		return "", errors.Wrap(err, "failed to inspect docker network")
+	}
+	if len(lines) != 1 || lines[0] == "" {
+		return "", errors.Errorf("expected one driver for docker network %q, got %d lines", name, len(lines))
+	}
+	return lines[0], nil
+}
+
 func sortedNetworksWithName(name string) ([]string, error) {
 	// query which networks exist with the name
 	ids, err := networksWithName(name)
