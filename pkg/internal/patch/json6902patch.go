@@ -19,11 +19,13 @@ package patch
 import (
 	jsonpatch "github.com/evanphx/json-patch/v5"
 
+	yamlv3 "go.yaml.in/yaml/v3"
 	"sigs.k8s.io/yaml"
 
 	"sigs.k8s.io/kind/pkg/errors"
 
 	"sigs.k8s.io/kind/pkg/internal/apis/config"
+	"sigs.k8s.io/kind/pkg/log"
 )
 
 type json6902Patch struct {
@@ -32,7 +34,7 @@ type json6902Patch struct {
 	matchInfo matchInfo       // used to match resources
 }
 
-func convertJSON6902Patches(patchesJSON6902 []config.PatchJSON6902) ([]json6902Patch, error) {
+func convertJSON6902Patches(patchesJSON6902 []config.PatchJSON6902, logger log.Logger) ([]json6902Patch, error) {
 	patches := []json6902Patch{}
 	for _, configPatch := range patchesJSON6902 {
 		patchJSON, err := yaml.YAMLToJSON([]byte(configPatch.Patch))
@@ -43,6 +45,7 @@ func convertJSON6902Patches(patchesJSON6902 []config.PatchJSON6902) ([]json6902P
 		if err != nil {
 			return nil, errors.WithStack(err)
 		}
+		warnRepeatedJSON6902Fields(configPatch, logger)
 		patches = append(patches, json6902Patch{
 			raw:       configPatch.Patch,
 			patch:     patch,
@@ -50,4 +53,34 @@ func convertJSON6902Patches(patchesJSON6902 []config.PatchJSON6902) ([]json6902P
 		})
 	}
 	return patches, nil
+}
+
+// RFC 6902 section 4 requires exactly one op and one path member per operation.
+// Inspect only explicitly written operation fields in the original YAML, where
+// duplicates have not been collapsed. Keep permissive conversion and validation;
+// this diagnostic must not reject input or expand merge keys.
+func warnRepeatedJSON6902Fields(configPatch config.PatchJSON6902, logger log.Logger) {
+	var doc yamlv3.Node
+	if err := yamlv3.Unmarshal([]byte(configPatch.Patch), &doc); err != nil ||
+		len(doc.Content) != 1 || doc.Content[0].Kind != yamlv3.SequenceNode {
+		return
+	}
+	for i, operation := range doc.Content[0].Content {
+		if operation.Kind != yamlv3.MappingNode {
+			continue
+		}
+		counts := map[string]int{}
+		for j := 0; j < len(operation.Content); j += 2 {
+			key := operation.Content[j]
+			if key.Kind != yamlv3.ScalarNode || key.Tag != "!!str" ||
+				(key.Value != "op" && key.Value != "path") {
+				continue
+			}
+			counts[key.Value]++
+			if counts[key.Value] == 2 {
+				logger.Warnf("JSON 6902 patch of kind %s, operation %d, contains repeated %q member.",
+					configPatch.Kind, i+1, key.Value)
+			}
+		}
+	}
 }

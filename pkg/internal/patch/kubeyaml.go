@@ -44,7 +44,7 @@ func KubeYAML(toPatch string, patches []string, patches6902 []config.PatchJSON69
 	if err != nil {
 		return "", errors.Wrap(err, "failed to parse patches")
 	}
-	json6902patches, err := convertJSON6902Patches(patches6902)
+	json6902patches, err := convertJSON6902Patches(patches6902, logger)
 	if err != nil {
 		return "", errors.Wrap(err, "failed to parse JSON 6902 patches")
 	}

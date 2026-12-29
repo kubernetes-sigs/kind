@@ -17,6 +17,8 @@ limitations under the License.
 package patch
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"sigs.k8s.io/kind/pkg/internal/apis/config"
@@ -99,6 +101,157 @@ func TestKubeYAML(t *testing.T) {
 			assert.ExpectError(t, tc.ExpectError, err)
 			if err == nil {
 				assert.StringEqual(t, tc.ExpectOutput, out)
+			}
+		})
+	}
+}
+
+type warningLogger struct {
+	log.NoopLogger
+	warnings []string
+}
+
+func (l *warningLogger) Warnf(format string, args ...interface{}) {
+	l.warnings = append(l.warnings, fmt.Sprintf(format, args...))
+}
+
+func TestKubeYAMLRepeatedJSON6902Fields(t *testing.T) {
+	t.Parallel()
+	const resource = "apiVersion: v1\nkind: ConfigMap\ndata:\n  setting: original\n"
+	const patched = "apiVersion: v1\ndata:\n  setting: final\nkind: ConfigMap\n"
+	cases := []struct {
+		name        string
+		patch       string
+		output      string
+		warnings    []string
+		errorPrefix string
+	}{
+		{
+			name:     "repeated op",
+			patch:    "- op: remove\n  op: replace\n  path: /data/setting\n  value: final\n",
+			output:   patched,
+			warnings: []string{"op"},
+		},
+		{
+			name:     "repeated path",
+			patch:    "- op: replace\n  path: /missing\n  path: /data/setting\n  value: final\n",
+			output:   patched,
+			warnings: []string{"path"},
+		},
+		{
+			name:     "quoted and tagged fields",
+			patch:    "- 'op': remove\n  !!str op: replace\n  path: /missing\n  \"path\": /data/setting\n  value: final\n",
+			output:   patched,
+			warnings: []string{"op", "path"},
+		},
+		{
+			name:     "repeated JSON member",
+			patch:    `[{"op":"remove","op":"replace","path":"/data/setting","value":"final"}]`,
+			output:   patched,
+			warnings: []string{"op"},
+		},
+		{
+			name:   "valid YAML",
+			patch:  "- op: replace\n  path: /data/setting\n  value: final\n",
+			output: patched,
+		},
+		{
+			name:   "valid JSON",
+			patch:  `[{"op":"replace","path":"/data/setting","value":"final"}]`,
+			output: patched,
+		},
+		{
+			name:   "separate operations",
+			patch:  "- op: replace\n  path: /data/setting\n  value: interim\n- op: replace\n  path: /data/setting\n  value: final\n",
+			output: patched,
+		},
+		{
+			name:   "valid operation merge override",
+			patch:  "- <<: {op: remove, path: /missing}\n  op: replace\n  path: /data/setting\n  value: final\n",
+			output: patched,
+		},
+		{
+			name:   "valid nested merge override",
+			patch:  "- op: replace\n  path: /data\n  value:\n    <<: [{setting: base}, {setting: other}]\n    setting: final\n",
+			output: patched,
+		},
+		{
+			name:   "repeated merge directives unchanged",
+			patch:  "- <<: {op: replace}\n  <<: {path: /data/setting}\n  value: final\n",
+			output: patched,
+		},
+		{
+			name:   "operation alias unchanged",
+			patch:  "- &operation {op: replace, path: /data/setting, value: final}\n- *operation\n",
+			output: patched,
+		},
+		{
+			name:   "distinct typed keys",
+			patch:  "- op: replace\n  path: /data\n  value:\n    01: first\n    '01': final\n",
+			output: "apiVersion: v1\ndata:\n  \"1\": first\n  \"01\": final\nkind: ConfigMap\n",
+		},
+		{
+			name:   "nested repeated op and path",
+			patch:  "- op: replace\n  path: /data\n  value:\n    op: first\n    op: final\n    path: first\n    path: final\n",
+			output: "apiVersion: v1\ndata:\n  op: final\n  path: final\nkind: ConfigMap\n",
+		},
+		{
+			name:   "repeated value",
+			patch:  "- op: replace\n  path: /data/setting\n  value: ignored\n  value: final\n",
+			output: patched,
+		},
+		{
+			name:   "repeated from",
+			patch:  "- op: copy\n  from: /missing\n  from: /data/setting\n  path: /data/copy\n",
+			output: "apiVersion: v1\ndata:\n  copy: original\n  setting: original\nkind: ConfigMap\n",
+		},
+		{
+			name:        "invalid YAML",
+			patch:       "[",
+			errorPrefix: "failed to parse JSON 6902 patches",
+		},
+		{
+			name:        "invalid JSON patch",
+			patch:       "op: replace\npath: /data/setting\nvalue: final\n",
+			errorPrefix: "failed to parse JSON 6902 patches",
+		},
+		{
+			name:        "unsupported operation",
+			patch:       "- op: replace\n  op: unsupported\n  path: /data/setting\n  value: final\n",
+			errorPrefix: "failed to parse JSON 6902 patches",
+		},
+		{
+			name:        "invalid application",
+			patch:       "- op: remove\n  path: /missing\n",
+			errorPrefix: "failed to apply JSON 6902 patch",
+		},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			logger := &warningLogger{}
+			out, err := KubeYAML(resource, nil, []config.PatchJSON6902{{
+				Kind:    "ConfigMap",
+				Version: "v1",
+				Patch:   tc.patch,
+			}}, logger)
+			if tc.errorPrefix != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.errorPrefix) {
+					t.Fatalf("expected error containing %q, got %v", tc.errorPrefix, err)
+				}
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			assert.StringEqual(t, tc.output, out)
+			if len(logger.warnings) != len(tc.warnings) {
+				t.Fatalf("expected %d warnings, got %v", len(tc.warnings), logger.warnings)
+			}
+			for i, field := range tc.warnings {
+				if !strings.Contains(logger.warnings[i], fmt.Sprintf("%q", field)) ||
+					!strings.Contains(logger.warnings[i], "ConfigMap") {
+					t.Fatalf("expected warning for %q in ConfigMap, got %q", field, logger.warnings[i])
+				}
 			}
 		})
 	}
