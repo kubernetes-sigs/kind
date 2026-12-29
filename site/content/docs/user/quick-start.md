@@ -295,7 +295,7 @@ See also: [Using kind with Private Registries][Private Registries].
 
 ## Building Images
 
-> **NOTE**: If you're using Docker Desktop, be sure to read [Settings for Docker Desktop](#settings-for-docker-desktop) first.
+> **NOTE**: If you're using Docker Desktop, be sure to read [Settings for Docker Desktop][Docker Desktop settings] first.
 
 kind runs a local Kubernetes cluster by using Docker containers as "nodes".
 kind uses the [`node-image`][node image] to run Kubernetes artifacts, such
@@ -340,41 +340,6 @@ kind build node-image --type source $HOME/go/src/k8s.io/kubernetes/
 ```
 > **NOTE**: modes other than source directory namely `url`, `file` and `release` are only
 > available in kind v0.24 and above.
-
-### Settings for Docker Desktop
-
-If you are building Kubernetes (for example - `kind build node-image`) on MacOS or Windows then you need a minimum of 6GB of RAM
-dedicated to the virtual machine (VM) running the Docker engine. 8GB is recommended.
-
-> **Note**: Resource requirements vary depending on usage.
-> The values listed here are minimums for basic clusters.
-> Workloads such as building node images, multi-node clusters,
-> or running additional components may require more CPU and memory.
-
-To change the resource limits for the Docker on Mac, you'll need to open the
-**Preferences** menu.
-
-<img src="/docs/user/images/docker-pref-1.png"/>
-
-Now, go to the **Advanced** settings page, and change the
-settings there, see [changing Docker's resource limits][Docker resource lims].
-
-<img src="/docs/user/images/docker-pref-build.png" alt="Setting 8Gb of memory in Docker for Mac" />
-
-To change the resource limits for the Docker on Windows, you'll need to right-click the Moby
-icon on the taskbar, and choose "Settings". If you see "Switch to Linux Containers", then you'll need
-to do that first before opening "Settings"
-
-<img src="/docs/user/images/docker-pref-1-win.png"/>
-
-Now, go to the **Advanced** settings page, and change the
-settings there, see [changing Docker's resource limits][Docker resource lims].
-
-<img src="/docs/user/images/docker-pref-build-win.png" alt="Setting 8Gb of memory in Docker for Windows" />
-
-
-You may also try removing any unused data left by the Docker engine - e.g.,
-`docker system prune`.
 
 ## Advanced
 
@@ -524,7 +489,7 @@ kind, the Kubernetes cluster itself, etc.
 [kubernetes]: https://github.com/kubernetes/kubernetes
 [kindest/node]: https://hub.docker.com/r/kindest/node/
 [kubectl]: https://kubernetes.io/docs/reference/kubectl/overview/
-[Docker resource lims]: https://docs.docker.com/docker-for-mac/#advanced
+[Docker Desktop settings]: /docs/user/resource-requirements/#settings-for-docker-desktop
 [install docker]: https://docs.docker.com/install/
 [proxy environment variables]: https://docs.docker.com/network/proxy/#use-environment-variables
 [CGO]: https://golang.org/cmd/cgo/
