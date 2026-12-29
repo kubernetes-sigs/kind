@@ -125,7 +125,7 @@ func (n *Node) Validate() error {
 			errs = append(errs, errors.Wrapf(err, "invalid hostPort"))
 		}
 
-		if err := validatePort(mapping.ContainerPort); err != nil {
+		if err := validateContainerPort(mapping.ContainerPort); err != nil {
 			errs = append(errs, errors.Wrapf(err, "invalid containerPort"))
 		}
 	}
@@ -212,6 +212,13 @@ func validatePort(port int32) error {
 	// NOTE: -1 is a special value for auto-selecting the port in the container
 	// backend where possible as opposed to in kind itself.
 	if port < -1 || port > 65535 {
+		return errors.Errorf("invalid port number: %d", port)
+	}
+	return nil
+}
+
+func validateContainerPort(port int32) error {
+	if port < 1 || port > 65535 {
 		return errors.Errorf("invalid port number: %d", port)
 	}
 	return nil
