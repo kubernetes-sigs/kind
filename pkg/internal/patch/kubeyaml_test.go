@@ -17,6 +17,8 @@ limitations under the License.
 package patch
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"sigs.k8s.io/kind/pkg/internal/apis/config"
@@ -82,6 +84,12 @@ func TestKubeYAML(t *testing.T) {
 			Patches:      []string{versionedV1beta3Patch},
 			ExpectError:  false,
 			ExpectOutput: v1beta3KubeadmConfigPatched,
+		},
+		{
+			Name:        "kubeadm v1beta4 target with versioned v1beta4 map extraArgs returns error",
+			ToPatch:     v1beta4KubeadmConfig,
+			Patches:     []string{versionedV1beta4MapExtraArgsPatch},
+			ExpectError: true,
 		},
 		{
 			Name:         "kubeadm config one merge-patch with malformed yaml (duplicate key)",
@@ -536,6 +544,44 @@ apiServer:
   extraArgs:
     "v": "4"
 `
+
+const versionedV1beta4MapExtraArgsPatch = `apiVersion: kubeadm.k8s.io/v1beta4
+kind: ClusterConfiguration
+apiServer:
+  extraArgs:
+    audit-log-path: /var/log/kubernetes/kube-apiserver-audit.log
+    audit-policy-file: /etc/kubernetes/policies/audit-policy.yaml
+`
+
+type warningCaptureLogger struct {
+	log.NoopLogger
+	warnings []string
+}
+
+func (l *warningCaptureLogger) Warn(message string) {
+	l.warnings = append(l.warnings, message)
+}
+
+func (l *warningCaptureLogger) Warnf(format string, args ...interface{}) {
+	l.warnings = append(l.warnings, fmt.Sprintf(format, args...))
+}
+
+func TestKubeYAMLWarnsOnUnmatchedPatch(t *testing.T) {
+	t.Parallel()
+	logger := &warningCaptureLogger{}
+
+	out, err := KubeYAML(v1beta4KubeadmConfig, []string{versionedV1beta3Patch}, nil, logger)
+	assert.ExpectError(t, false, err)
+	if strings.Contains(out, "enable-hostpath-provisioner") {
+		t.Fatalf("expected v1beta3 patch not to match v1beta4 target, got:\n%s", out)
+	}
+	if len(logger.warnings) != 1 {
+		t.Fatalf("expected 1 warning for unmatched patch, got %d: %v", len(logger.warnings), logger.warnings)
+	}
+	if !strings.Contains(logger.warnings[0], "kubeadm.k8s.io/v1beta3") {
+		t.Fatalf("expected warning to mention patch apiVersion, got %q", logger.warnings[0])
+	}
+}
 
 const versionedV1beta3Patch = `apiVersion: kubeadm.k8s.io/v1beta3
 kind: ClusterConfiguration

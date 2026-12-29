@@ -53,6 +53,10 @@ nodes:
     kind: ClusterConfiguration
     apiServer:
         # enable auditing flags on the API server
+        # NOTE: For Kubernetes v1.36+ (kubeadm.k8s.io/v1beta4), omit apiVersion
+        # as shown below so kind auto-converts extraArgs, or use the v1beta4
+        # list format (- name: ..., value: ...). Do not set apiVersion to
+        # kubeadm.k8s.io/v1beta3 on v1.36+ clusters or the patch will not match.
         extraArgs:
           audit-log-path: /var/log/kubernetes/kube-apiserver-audit.log
           audit-policy-file: /etc/kubernetes/policies/audit-policy.yaml

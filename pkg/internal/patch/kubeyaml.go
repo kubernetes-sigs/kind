@@ -49,12 +49,17 @@ func KubeYAML(toPatch string, patches []string, patches6902 []config.PatchJSON69
 		return "", errors.Wrap(err, "failed to parse JSON 6902 patches")
 	}
 	// apply patches and build result
+	matchedMergePatches := make([]bool, len(mergePatches))
 	builder := &strings.Builder{}
 	for i, r := range resources {
 		// apply merge patches
-		for _, p := range mergePatches {
-			if _, err := r.applyMergePatch(p); err != nil {
+		for j, p := range mergePatches {
+			matched, err := r.applyMergePatch(p)
+			if err != nil {
 				return "", errors.Wrap(err, "failed to apply patch")
+			}
+			if matched {
+				matchedMergePatches[j] = true
 			}
 		}
 		// apply RFC 6902 JSON patches
@@ -74,6 +79,12 @@ func KubeYAML(toPatch string, patches []string, patches6902 []config.PatchJSON69
 			}
 		}
 	}
-	// verify that all patches were used
+	// warn if any merge patch did not match a resource
+	for i, matched := range matchedMergePatches {
+		if !matched {
+			p := mergePatches[i]
+			logger.Warnf("kubeadmConfigPatch for kind %q (apiVersion %q) did not match any resource and was ignored", p.matchInfo.Kind, p.matchInfo.APIVersion)
+		}
+	}
 	return builder.String(), nil
 }
