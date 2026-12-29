@@ -20,7 +20,7 @@ package kubeconfig
 import (
 	"bytes"
 
-	yaml "go.yaml.in/yaml/v3"
+	yaml "go.yaml.in/yaml/v4"
 	kubeyaml "sigs.k8s.io/yaml"
 
 	"sigs.k8s.io/kind/pkg/errors"
