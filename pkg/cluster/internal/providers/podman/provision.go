@@ -253,7 +253,7 @@ func runArgsForLoadBalancer(cfg *config.Cluster, name string, args []string) ([]
 	args = append(args, mappingArgs...)
 
 	// finally, specify the image to run
-	_, image := sanitizeImage(loadbalancer.Image)
+	_, image := sanitizeImage(loadbalancer.GetImage())
 	args = append(args, image)
 
 	args = append(args, loadbalancer.GenerateBootstrapCommand(cfg.Name, name)...)
