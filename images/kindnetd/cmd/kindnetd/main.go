@@ -31,6 +31,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"sigs.k8s.io/kind/images/kindnetd/internal/nri"
 	"sigs.k8s.io/kube-network-policies/pkg/api"
 	"sigs.k8s.io/kube-network-policies/pkg/dataplane"
 	"sigs.k8s.io/kube-network-policies/pkg/networkpolicy"
@@ -240,22 +241,26 @@ func main() {
 	})
 
 	podInformer := netpolInformers.Core().V1().Pods()
+	nsInformer := netpolInformers.Core().V1().Namespaces()
+	nriResolver := nri.NewResolver(nodeName, nsInformer)
 	informerResolver, err := podinfo.NewInformerResolver(podInformer.Informer())
 	if err != nil {
 		klog.Infof("Error creating informer resolver: %v, skipping network policies", err)
+	} else if localPodInformer, err := podinfo.NewLocalPodInformer(podInformer, nriResolver); err != nil {
+		klog.Infof("Error creating local pod informer: %v, skipping network policies", err)
 	} else if podInfoProvider, err := podinfo.NewInformerProvider(
 		podInformer,
-		netpolInformers.Core().V1().Namespaces(),
+		nsInformer,
 		nodeInformer,
-		nil,
+		nriResolver,
 		[]podinfo.IPResolver{informerResolver},
 	); err != nil {
 		klog.Infof("Error creating pod info provider: %v, skipping network policies", err)
 	} else {
 		stdNetPolEvaluator := networkpolicy.NewStandardNetworkPolicy(
 			nodeName,
-			netpolInformers.Core().V1().Namespaces(),
-			podInformer,
+			nsInformer,
+			localPodInformer,
 			netpolInformer,
 		)
 
@@ -272,6 +277,11 @@ func main() {
 		if err != nil {
 			klog.Infof("Error creating network policy controller: %v, skipping network policies", err)
 		} else {
+			nriResolver.SetOnChange(func(syncCtx context.Context) {
+				if err := networkPolicyController.SyncPodIPSets(syncCtx); err != nil {
+					klog.Errorf("Error syncing nftables pod IP sets: %v", err)
+				}
+			})
 			go func() {
 				select {
 				case <-hasNetPol:
@@ -279,6 +289,7 @@ func main() {
 					return
 				}
 				netpolInformers.Start(ctx.Done())
+				go nriResolver.Run(ctx)
 				_ = networkPolicyController.Run(ctx)
 			}()
 		}

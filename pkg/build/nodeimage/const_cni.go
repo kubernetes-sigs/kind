@@ -131,6 +131,10 @@ spec:
           readOnly: true
         - name: nri-plugin
           mountPath: /var/run/nri
+        - name: netns
+          mountPath: /var/run/netns
+          readOnly: true
+          mountPropagation: HostToContainer
         resources:
           requests:
             cpu: "100m"
@@ -153,5 +157,8 @@ spec:
       - name: nri-plugin
         hostPath:
           path: /var/run/nri
+      - name: netns
+        hostPath:
+          path: /var/run/netns
 ---
 `
