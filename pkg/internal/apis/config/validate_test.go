@@ -614,6 +614,18 @@ func TestValidatePortMappings(t *testing.T) {
 			expectErr: fmt.Sprintf("%s: 127.0.0.1:80/TCP", errMsg),
 		},
 		{
+			testName: "localhost with random host ports",
+			portMappings: []PortMapping{
+				newPortMapping("localhost", 0, "TCP"),
+				newPortMapping("LOCALHOST", -1, "TCP"),
+			},
+		},
+		{
+			testName:     "localhost with fixed host port",
+			portMappings: []PortMapping{newPortMapping("localhost", 8080, "TCP")},
+			expectErr:    "invalid listen address: localhost",
+		},
+		{
 			testName: "invalid listen address with host port 0",
 			portMappings: []PortMapping{
 				newPortMapping("not-an-ip", 0, "TCP"),

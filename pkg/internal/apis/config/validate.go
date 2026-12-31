@@ -157,6 +157,12 @@ func validatePortMappings(portMappings []PortMapping) error {
 	}
 
 	for _, portMapping := range portMappings {
+		randomPort := portMapping.HostPort == -1 || portMapping.HostPort == 0
+		// Random port mappings have historically accepted localhost.
+		if randomPort && strings.EqualFold(portMapping.ListenAddress, "localhost") {
+			continue
+		}
+
 		addr := net.ParseIP(portMapping.ListenAddress)
 		if portMapping.ListenAddress == "" {
 			addr = wildcardAddrIPv4
@@ -164,7 +170,7 @@ func validatePortMappings(portMappings []PortMapping) error {
 		if addr == nil {
 			return fmt.Errorf("invalid listen address: %s", portMapping.ListenAddress)
 		}
-		if portMapping.HostPort == -1 || portMapping.HostPort == 0 {
+		if randomPort {
 			// Port -1 and 0 cause a random port to be selected, thus duplicates are allowed
 			continue
 		}
