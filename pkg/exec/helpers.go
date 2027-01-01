@@ -69,6 +69,9 @@ func CombinedOutputLines(cmd Cmd) (lines []string, err error) {
 	for scanner.Scan() {
 		lines = append(lines, scanner.Text())
 	}
+	if err == nil {
+		err = scanner.Err()
+	}
 	return lines, err
 }
 
@@ -82,6 +85,9 @@ func OutputLines(cmd Cmd) (lines []string, err error) {
 	scanner := bufio.NewScanner(&buff)
 	for scanner.Scan() {
 		lines = append(lines, scanner.Text())
+	}
+	if err == nil {
+		err = scanner.Err()
 	}
 	return lines, err
 }
