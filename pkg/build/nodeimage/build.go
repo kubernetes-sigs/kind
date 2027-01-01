@@ -78,6 +78,8 @@ func Build(options ...Option) error {
 				return err
 			}
 			ctx.builder = builder
+		} else {
+			return errors.Errorf("%q is not a file", ctx.kubeParam)
 		}
 	}
 
@@ -91,10 +93,7 @@ func Build(options ...Option) error {
 			}
 			ctx.builder = builder
 		} else {
-			if _, err := os.Stat(ctx.kubeParam); err != nil {
-				ctx.logger.V(0).Infof("%s is not a valid kubernetes version", ctx.kubeParam)
-				return fmt.Errorf("%s is not a valid kubernetes version", ctx.kubeParam)
-			}
+			return fmt.Errorf("%s is not a valid kubernetes version", ctx.kubeParam)
 		}
 	}
 
@@ -124,6 +123,9 @@ func Build(options ...Option) error {
 	}
 
 	if ctx.builder == nil {
+		if ctx.buildType != "" && ctx.buildType != "source" {
+			return errors.Errorf("unknown build type %q, must be one of: url, file, release, ci, source", ctx.buildType)
+		}
 		// locate sources if no kubernetes source was specified
 		if ctx.kubeParam == "" {
 			kubeRoot, err := kube.FindSource()
